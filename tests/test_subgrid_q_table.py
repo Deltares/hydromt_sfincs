@@ -85,3 +85,45 @@ def test_tables_are_finite(weight_option):
     )
     for a in out:
         assert np.all(np.isfinite(a))
+
+
+def _step_box():
+    """20 x 20 pixel u/v box at a step: side A (first half) is a deep channel, side B
+    a bank, as at a wetting front or a levee crest."""
+    z = np.full((20, 20), 0.5)
+    z[:10, :] = -4.0  # side A
+    z[10:, :] = np.linspace(0.5, 1.5, 20)  # side B, rising bank
+    return z.ravel(), np.full(400, 0.02)
+
+
+@pytest.mark.parametrize("weight_option", ["min", "all"])
+def test_conveyance_depth_capped_at_head_over_face_bed(weight_option):
+    """The face bed is the lowest pixel of the shallower side (0.5 m here). With
+    "all" the conveyance depth is capped at the head over it ("min" never exceeds
+    it), so in the bottom level it is huthresh, not the mean depth of the whole box."""
+    elev, rgh = _step_box()
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev, rgh, NLEV, HUTHRESH, 2, -99999.0, -99999.0, weight_option, "manning"
+    )
+    face_bed = 0.5
+    assert zmin == pytest.approx(face_bed + HUTHRESH)
+    assert np.all(havg <= zz - face_bed + 1e-12)
+    assert havg[0] <= HUTHRESH + 1e-12
+    for a in (havg, nrep, pwet):
+        assert np.all(np.isfinite(a))
+
+
+def test_all_without_cap_would_jump_at_bottom_level():
+    """Without the cap, 'all' gives the whole-box mean depth (over 2 m) in the bottom
+    level of the step box; with it the depth starts at huthresh and where the cap
+    applies the representative roughness is the mean Manning's n."""
+    elev, rgh = _step_box()
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev, rgh, NLEV, HUTHRESH, 2, -99999.0, -99999.0, "all", "manning"
+    )
+    uncapped = np.mean(np.maximum(zz[0] - elev, 0.0))
+    assert uncapped > 2.0
+    np.testing.assert_allclose(havg[0], HUTHRESH, rtol=1e-9)
+    np.testing.assert_allclose(nrep[0], 0.02, rtol=1e-9)
+    # the table still increases with the water level
+    assert np.all(np.diff(havg) > 0.0)
