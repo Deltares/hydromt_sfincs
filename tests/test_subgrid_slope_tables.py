@@ -75,8 +75,9 @@ def test_block_slopes_are_in_true_x_and_y(rotation):
     assert z_dzbdy[0] == pytest.approx(sm * s + sn * c, rel=1e-5)
     # the slope magnitude does not depend on the rotation
     assert np.hypot(z_dzbdx[0], z_dzbdy[0]) == pytest.approx(np.hypot(sm, sn), rel=1e-5)
-    # a planar cell has no residual relief
-    np.testing.assert_allclose(z_level_res[:, 0], 0.0, atol=1e-6)
+    # a planar cell has no residual relief (subgrid_v_table separates equal
+    # elevations by 1e-6 m, as it does for the standard tables)
+    np.testing.assert_allclose(z_level_res[:, 0], 0.0, atol=1e-5)
     assert z_level_res.shape == (nlev, 1)
     assert np.isfinite(z_volmax_res[0])
 

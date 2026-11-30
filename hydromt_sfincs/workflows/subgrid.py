@@ -226,7 +226,12 @@ def subgrid_q_table(
             h_cap = max(zbin - max(zmin_a, zmin_b), 1.0e-6)
             if hmean > h_cap:
                 hmean = h_cap
-                q = h_cap ** (5.0 / 3.0) / np.mean(manning)
+                if roughness_type == "chezy":
+                    # Manning's n depends on the depth: take it at the capped head
+                    manning_cap = np.maximum((1.0 / rgh) * h_cap ** (1.0 / 6.0), 0.001)
+                else:
+                    manning_cap = rgh
+                q = h_cap ** (5.0 / 3.0) / np.mean(manning_cap)
 
         elif option == 1:
             # Use old 1 option (weighted average of q_ab and q_all) option (min at bottom bin, mean at top bin)

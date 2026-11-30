@@ -45,7 +45,6 @@ def build_subgrid_table_quadtree(
     zmax: float = 999999.0,
     weight_option: str = "min",
     roughness_type: str = "manning",
-    slope_tables: bool = False,
     buffer_cells: int = 0,
     interp_method: str = "linear",
     write_dep_tif: bool = False,
@@ -54,6 +53,7 @@ def build_subgrid_table_quadtree(
     quiet: bool = True,
     progress_bar: object = None,
     logger: logging.Logger = None,
+    slope_tables: bool = False,
 ) -> xr.Dataset:
     subgrid_table = SubgridTableQuadtree()
 
@@ -112,7 +112,6 @@ class SubgridTableQuadtree:
         zmax: float = 999999.0,
         weight_option: str = "min",
         roughness_type: str = "manning",
-        slope_tables: bool = False,
         buffer_cells: int = 0,
         interp_method: str = "linear",
         write_dep_tif: bool = False,
@@ -121,6 +120,7 @@ class SubgridTableQuadtree:
         quiet: bool = True,
         progress_bar: object = None,
         logger: logging.Logger = None,
+        slope_tables: bool = False,
     ):
         version = "1.0"
 

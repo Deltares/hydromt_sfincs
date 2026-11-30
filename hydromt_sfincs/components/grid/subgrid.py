@@ -634,7 +634,9 @@ class SfincsSubgridTable(ModelComponent):
             "mean": blend from "min" to the whole u/v box, weighted by the wet fractions
             of both halves (q_table_option 2 only);
             "all": average over the whole u/v box at every level, without distinguishing
-            the halves; overrides q_table_option.
+            the halves; overrides q_table_option. The conveyance depth is capped at the
+            head over the face bed (the lowest pixel of the shallower half), so it starts
+            at huthresh in the lowest level.
         manning_land, manning_sea : float, optional
             Constant manning roughness values for land and sea, by default 0.04 and 0.02 s.m-1/3
             Note that these values are only used when no Manning's n datasets are provided,

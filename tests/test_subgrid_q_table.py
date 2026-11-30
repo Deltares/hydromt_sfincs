@@ -127,3 +127,28 @@ def test_all_without_cap_would_jump_at_bottom_level():
     np.testing.assert_allclose(nrep[0], 0.02, rtol=1e-9)
     # the table still increases with the water level
     assert np.all(np.diff(havg) > 0.0)
+
+
+def test_cap_with_chezy_uses_roughness_at_capped_head():
+    """With Chezy roughness, Manning's n depends on the depth. Where the cap applies
+    the flux is that of the capped head, q = C * h_cap ** 1.5, so the representative
+    n is h_cap ** (1 / 6) / C."""
+    elev, _ = _step_box()
+    chezy = 50.0
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev, np.full(400, chezy), NLEV, HUTHRESH, 2, -99999.0, -99999.0, "all", "chezy"
+    )
+    face_bed = 0.5
+    h_cap = zz - face_bed
+    capped = np.isclose(havg, h_cap)
+    assert capped[0] and capped.sum() >= 2
+    np.testing.assert_allclose(
+        nrep[capped], h_cap[capped] ** (1.0 / 6.0) / chezy, rtol=1e-9
+    )
+    np.testing.assert_allclose(
+        havg[capped] ** (5.0 / 3.0) / nrep[capped],
+        chezy * h_cap[capped] ** 1.5,
+        rtol=1e-9,
+    )
+    for a in (havg, nrep, pwet):
+        assert np.all(np.isfinite(a))

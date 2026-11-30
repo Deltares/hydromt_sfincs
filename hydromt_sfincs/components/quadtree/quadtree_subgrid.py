@@ -123,11 +123,11 @@ class SfincsQuadtreeSubgridTable(ModelComponent):
         write_dep_tif=True,
         write_man_tif=False,
         weight_option="min",
-        slope_tables: bool = False,
         buffer_cells=0,
         interp_method: str = "linear",
         quiet=False,
         progress_bar=None,
+        slope_tables: bool = False,
     ):
         """Build SFINCS subgrid table for quadtree grid
 
@@ -146,12 +146,12 @@ class SfincsQuadtreeSubgridTable(ModelComponent):
             huthresh (float, optional): Huthresh. Defaults to 0.01.
             zmin (float, optional): Minimum elevation. Defaults to -999999.0.
             zmax (float, optional): Maximum elevation. Defaults to 999999.0.
-            weight_option (str, optional): Weighting of the two halves of the u/v control volume: "min", "mean", or "all". Defaults to "min".
-            slope_tables (bool, optional): Also write the mean bed plane of each cell (z_zmean, z_dzbdx, z_dzbdy) and a volume-level table on the residual elevation (z_level_res, z_volmax_res), as used by slope-based flood mapping. Defaults to False.
+            weight_option (str, optional): Weighting of the two halves of the u/v control volume: "min", "mean", or "all". With "all" (average over the whole u/v box) the conveyance depth is capped at the head over the face bed, the lowest pixel of the shallower half. Defaults to "min".
             buffer_cells (int, optional): Number of buffer cells. Defaults to 0.
             interp_method (str, optional): Interpolation method for buffer cells. Defaults to "linear".
             quiet (bool, optional): Quiet mode. Defaults to False.
             progress_bar (tqdm, optional): Progress bar. Defaults to None.
+            slope_tables (bool, optional): Also write the mean bed plane of each cell (z_zmean, z_dzbdx, z_dzbdy) and a volume-level table on the residual elevation (z_level_res, z_volmax_res), as used by slope-based flood mapping. Defaults to False.
         """
 
         highres_dir = None
