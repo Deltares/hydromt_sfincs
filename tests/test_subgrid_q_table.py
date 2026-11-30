@@ -152,3 +152,42 @@ def test_cap_with_chezy_uses_roughness_at_capped_head():
     )
     for a in (havg, nrep, pwet):
         assert np.all(np.isfinite(a))
+
+
+@pytest.mark.parametrize("roughness_type, rgh", [("manning", 0.02), ("chezy", 50.0)])
+def test_cap_holds_above_zmax(roughness_type, rgh):
+    """Above zmax SFINCS uses the depth havg_top + (zs - zmax) and a roughness that
+    goes from nrep_top to navg, steered by ffit. Where the cap applies in the top
+    level it also applies above it: the depth is the head over the face bed and the
+    roughness stays that of the capped top level (navg = nrep_top, ffit = 0)."""
+    elev, _ = _step_box()
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev,
+        np.full(400, rgh),
+        NLEV,
+        HUTHRESH,
+        2,
+        -99999.0,
+        -99999.0,
+        "all",
+        roughness_type,
+    )
+    face_bed = 0.5
+    np.testing.assert_allclose(havg[-1], zmax - face_bed, rtol=1e-9)
+    assert ffit == 0.0
+    np.testing.assert_allclose(navg, nrep[-1], rtol=1e-12)
+    # so at any level above zmax the depth is the head over the face bed
+    for zs in (zmax + 0.5, zmax + 5.0):
+        np.testing.assert_allclose(havg[-1] + zs - zmax, zs - face_bed, rtol=1e-9)
+
+
+def test_fit_above_zmax_unchanged_where_cap_does_not_apply():
+    """In the sliver box both sides have channel pixels, so the cap never applies and
+    the fit above zmax is the whole-box one of 'all'."""
+    elev, rgh = _sliver_box()
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev, rgh, NLEV, HUTHRESH, 2, -99999.0, -99999.0, "all", "manning"
+    )
+    np.testing.assert_allclose(navg, 0.02, rtol=1e-12)
+    assert nrep[-1] < navg
+    assert ffit > 0.0

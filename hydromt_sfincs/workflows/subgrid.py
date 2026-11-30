@@ -168,6 +168,9 @@ def subgrid_q_table(
     # Should never use option 1 !
     option = option
 
+    # Whether the face-head cap (weight_option "all") applies in the top level
+    capped_top = False
+
     # Loop through levels
     for ibin in range(nlevels):
         # Top of bin
@@ -232,6 +235,8 @@ def subgrid_q_table(
                 else:
                     manning_cap = rgh
                 q = h_cap ** (5.0 / 3.0) / np.mean(manning_cap)
+                if ibin == nlevels - 1:
+                    capped_top = True
 
         elif option == 1:
             # Use old 1 option (weighted average of q_ab and q_all) option (min at bottom bin, mean at top bin)
@@ -293,7 +298,16 @@ def subgrid_q_table(
     # mean water depth in cell as computed in SFINCS (assuming linear relation between water level and water depth above zmax)
     hfit = havg_top + zmax - zmin
     # Compute q and navg
-    if weight_option == "mean" or weight_option == "all":
+    if capped_top:
+        # The cap applies in the top level, and then also above zmax: all pixels
+        # are wet there, so the mean depth and the head over the face bed both
+        # rise with the water level. Above zmax SFINCS uses the depth
+        # havg_top + (zs - zmax), which is that head, so keep the roughness of
+        # the capped top level (no fit: ffit = 0)
+        navg = nrep_top
+        q = hfit ** (5.0 / 3.0) / navg
+
+    elif weight_option == "mean" or weight_option == "all":
         # Use entire uv point
         h = np.maximum(zfit - elevation, 0.0)  # water depth in each pixel
         q = np.mean(h ** (5.0 / 3.0) / manning)  # combined unit discharge for cell
