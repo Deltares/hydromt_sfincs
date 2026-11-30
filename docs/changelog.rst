@@ -13,9 +13,11 @@ Unreleased
 
 Added
 -----
+- ``SfincsQuadtreeSubgridTable.create``: optional ``slope_tables`` (default ``False``). When on, the subgrid file also has the mean bed plane of each cell (``z_zmean``, ``z_dzbdx``, ``z_dzbdy``; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (``z_level_res``, ``z_volmax_res``), as used by slope-based flood mapping.
 
 Changed
 -------
+- Subgrid ``weight_option="all"``: the conveyance depth at a u/v point is capped at the head over the face bed (the lowest pixel of the shallower side), so it starts at ``huthresh`` in the bottom level instead of at the mean depth of the whole u/v box. Tables made with ``"min"`` and ``"mean"`` are unchanged.
 
 Fixed
 -----

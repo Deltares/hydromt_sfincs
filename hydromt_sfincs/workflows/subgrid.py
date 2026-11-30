@@ -112,6 +112,9 @@ def subgrid_q_table(
     z_zmin_a : float, elevation of lowest pixel in neighboring cell A [m]
     z_zmin_b : float, elevation of lowest pixel in neighboring cell B [m]
     weight_option : str, weight of q between sides A and B ("min", "mean" or "all").
+        "all" is the mean of q and h over all pixels of both sides, with the conveyance
+        depth capped at the head over the face bed (the lowest pixel of the shallower
+        side): the face never conveys more than a weir with that head.
     roughness_type : str, "manning" or "chezy"
 
     Returns
@@ -165,6 +168,9 @@ def subgrid_q_table(
     # Should never use option 1 !
     option = option
 
+    # Whether the face-head cap (weight_option "all") applies in the top level
+    capped_top = False
+
     # Loop through levels
     for ibin in range(nlevels):
         # Top of bin
@@ -213,6 +219,24 @@ def subgrid_q_table(
             q = q_all
             hmean = h_all
             pwet[ibin] = (zbin > elevation).sum() / n
+
+            # A face cannot convey more than the head over its own bed (the lowest
+            # pixel of the shallower side), like a weir: cap the conveyance depth at
+            # that head and use Manning at that head with the mean roughness. This
+            # removes the depth jump at barely submerged faces (wetting fronts,
+            # levee crests): in the bottom level the conveyance depth is huthresh
+            # instead of the mean depth of the whole box.
+            h_cap = max(zbin - max(zmin_a, zmin_b), 1.0e-6)
+            if hmean > h_cap:
+                hmean = h_cap
+                if roughness_type == "chezy":
+                    # Manning's n depends on the depth: take it at the capped head
+                    manning_cap = np.maximum((1.0 / rgh) * h_cap ** (1.0 / 6.0), 0.001)
+                else:
+                    manning_cap = rgh
+                q = h_cap ** (5.0 / 3.0) / np.mean(manning_cap)
+                if ibin == nlevels - 1:
+                    capped_top = True
 
         elif option == 1:
             # Use old 1 option (weighted average of q_ab and q_all) option (min at bottom bin, mean at top bin)
@@ -274,7 +298,16 @@ def subgrid_q_table(
     # mean water depth in cell as computed in SFINCS (assuming linear relation between water level and water depth above zmax)
     hfit = havg_top + zmax - zmin
     # Compute q and navg
-    if weight_option == "mean" or weight_option == "all":
+    if capped_top:
+        # The cap applies in the top level, and then also above zmax: all pixels
+        # are wet there, so the mean depth and the head over the face bed both
+        # rise with the water level. Above zmax SFINCS uses the depth
+        # havg_top + (zs - zmax), which is that head, so keep the roughness of
+        # the capped top level (no fit: ffit = 0)
+        navg = nrep_top
+        q = hfit ** (5.0 / 3.0) / navg
+
+    elif weight_option == "mean" or weight_option == "all":
         # Use entire uv point
         h = np.maximum(zfit - elevation, 0.0)  # water depth in each pixel
         q = np.mean(h ** (5.0 / 3.0) / manning)  # combined unit discharge for cell

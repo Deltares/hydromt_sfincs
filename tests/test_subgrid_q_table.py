@@ -85,3 +85,109 @@ def test_tables_are_finite(weight_option):
     )
     for a in out:
         assert np.all(np.isfinite(a))
+
+
+def _step_box():
+    """20 x 20 pixel u/v box at a step: side A (first half) is a deep channel, side B
+    a bank, as at a wetting front or a levee crest."""
+    z = np.full((20, 20), 0.5)
+    z[:10, :] = -4.0  # side A
+    z[10:, :] = np.linspace(0.5, 1.5, 20)  # side B, rising bank
+    return z.ravel(), np.full(400, 0.02)
+
+
+@pytest.mark.parametrize("weight_option", ["min", "all"])
+def test_conveyance_depth_capped_at_head_over_face_bed(weight_option):
+    """The face bed is the lowest pixel of the shallower side (0.5 m here). With
+    "all" the conveyance depth is capped at the head over it ("min" never exceeds
+    it), so in the bottom level it is huthresh, not the mean depth of the whole box."""
+    elev, rgh = _step_box()
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev, rgh, NLEV, HUTHRESH, 2, -99999.0, -99999.0, weight_option, "manning"
+    )
+    face_bed = 0.5
+    assert zmin == pytest.approx(face_bed + HUTHRESH)
+    assert np.all(havg <= zz - face_bed + 1e-12)
+    assert havg[0] <= HUTHRESH + 1e-12
+    for a in (havg, nrep, pwet):
+        assert np.all(np.isfinite(a))
+
+
+def test_all_without_cap_would_jump_at_bottom_level():
+    """Without the cap, 'all' gives the whole-box mean depth (over 2 m) in the bottom
+    level of the step box; with it the depth starts at huthresh and where the cap
+    applies the representative roughness is the mean Manning's n."""
+    elev, rgh = _step_box()
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev, rgh, NLEV, HUTHRESH, 2, -99999.0, -99999.0, "all", "manning"
+    )
+    uncapped = np.mean(np.maximum(zz[0] - elev, 0.0))
+    assert uncapped > 2.0
+    np.testing.assert_allclose(havg[0], HUTHRESH, rtol=1e-9)
+    np.testing.assert_allclose(nrep[0], 0.02, rtol=1e-9)
+    # the table still increases with the water level
+    assert np.all(np.diff(havg) > 0.0)
+
+
+def test_cap_with_chezy_uses_roughness_at_capped_head():
+    """With Chezy roughness, Manning's n depends on the depth. Where the cap applies
+    the flux is that of the capped head, q = C * h_cap ** 1.5, so the representative
+    n is h_cap ** (1 / 6) / C."""
+    elev, _ = _step_box()
+    chezy = 50.0
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev, np.full(400, chezy), NLEV, HUTHRESH, 2, -99999.0, -99999.0, "all", "chezy"
+    )
+    face_bed = 0.5
+    h_cap = zz - face_bed
+    capped = np.isclose(havg, h_cap)
+    assert capped[0] and capped.sum() >= 2
+    np.testing.assert_allclose(
+        nrep[capped], h_cap[capped] ** (1.0 / 6.0) / chezy, rtol=1e-9
+    )
+    np.testing.assert_allclose(
+        havg[capped] ** (5.0 / 3.0) / nrep[capped],
+        chezy * h_cap[capped] ** 1.5,
+        rtol=1e-9,
+    )
+    for a in (havg, nrep, pwet):
+        assert np.all(np.isfinite(a))
+
+
+@pytest.mark.parametrize("roughness_type, rgh", [("manning", 0.02), ("chezy", 50.0)])
+def test_cap_holds_above_zmax(roughness_type, rgh):
+    """Above zmax SFINCS uses the depth havg_top + (zs - zmax) and a roughness that
+    goes from nrep_top to navg, steered by ffit. Where the cap applies in the top
+    level it also applies above it: the depth is the head over the face bed and the
+    roughness stays that of the capped top level (navg = nrep_top, ffit = 0)."""
+    elev, _ = _step_box()
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev,
+        np.full(400, rgh),
+        NLEV,
+        HUTHRESH,
+        2,
+        -99999.0,
+        -99999.0,
+        "all",
+        roughness_type,
+    )
+    face_bed = 0.5
+    np.testing.assert_allclose(havg[-1], zmax - face_bed, rtol=1e-9)
+    assert ffit == 0.0
+    np.testing.assert_allclose(navg, nrep[-1], rtol=1e-12)
+    # so at any level above zmax the depth is the head over the face bed
+    for zs in (zmax + 0.5, zmax + 5.0):
+        np.testing.assert_allclose(havg[-1] + zs - zmax, zs - face_bed, rtol=1e-9)
+
+
+def test_fit_above_zmax_unchanged_where_cap_does_not_apply():
+    """In the sliver box both sides have channel pixels, so the cap never applies and
+    the fit above zmax is the whole-box one of 'all'."""
+    elev, rgh = _sliver_box()
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        elev, rgh, NLEV, HUTHRESH, 2, -99999.0, -99999.0, "all", "manning"
+    )
+    np.testing.assert_allclose(navg, 0.02, rtol=1e-12)
+    assert nrep[-1] < navg
+    assert ffit > 0.0
