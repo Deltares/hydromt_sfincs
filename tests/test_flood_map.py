@@ -411,3 +411,126 @@ def test_map_overlay_without_extent(tilted, tmp_path):
     assert fm.map_overlay(str(out), width=200) is True
     assert out.exists() and out.stat().st_size > 0
     fm.close()
+
+
+# ---------------------------------------------------------------------------
+# Structure-aware index COG made in one step by create_index_cog
+# ---------------------------------------------------------------------------
+
+
+def _topobathy_for(model, tmp_path, crs=None, res=None):
+    """Flat topobathy raster covering the model region, optionally in another CRS."""
+    region = model.region if crs is None else model.region.to_crs(crs)
+    minx, miny, maxx, maxy = region.total_bounds
+    res = res or (maxx - minx) / 200.0
+    width = int(np.ceil((maxx - minx) / res))
+    height = int(np.ceil((maxy - miny) / res))
+    fn = tmp_path / "topobathy.tif"
+    with rasterio.open(
+        fn,
+        "w",
+        driver="GTiff",
+        height=height,
+        width=width,
+        count=1,
+        dtype="float32",
+        crs=region.crs,
+        transform=from_origin(minx, maxy, res, res),
+    ) as dst:
+        dst.write(np.ones((height, width), "float32"), 1)
+    return fn
+
+
+def _wall_through(model):
+    """A line through the middle of the model region, in the model CRS."""
+    minx, miny, maxx, maxy = model.region.total_bounds
+    xm = 0.5 * (minx + maxx) + 0.013 * (maxx - minx)
+    return LineString(
+        [(xm, miny + 0.2 * (maxy - miny)), (xm, maxy - 0.2 * (maxy - miny))]
+    )
+
+
+@pytest.mark.parametrize("fixture", ["model", "quadtree_model"])
+def test_create_index_cog_with_structures(fixture, request, tmp_path):
+    """structures=None gives the plain index; with a line the index has four bands
+    and pixels near the line are handed to a cell on their own side. Both for the
+    regular and the quadtree grid."""
+    model = request.getfixturevalue(fixture)
+    grid = model.grid_component
+    dem = _topobathy_for(model, tmp_path)
+    wall = _wall_through(model)
+
+    plain = tmp_path / "index.tif"
+    assert grid.create_index_cog(plain, dem) == 0
+    aware = tmp_path / "index_wall.tif"
+    nchanged = grid.create_index_cog(aware, dem, structures=[wall])
+    assert nchanged > 0
+
+    with rasterio.open(plain) as s0, rasterio.open(aware) as s1:
+        assert s0.count == 1 and s1.count == 4
+        i0, i1 = s0.read(1), s1.read(1)
+        blocked = s1.read([2, 3, 4])
+        nodata = s1.nodata
+    assert int((i0 != i1).sum()) == nchanged
+    # only active pixels change, and they stay active
+    assert (i0[i0 != i1] != nodata).all() and (i1[i0 != i1] != nodata).all()
+    assert (blocked != nodata).any()
+    lines = read_structures_from_index(aware)
+    assert len(lines) == 1 and lines[0].equals_exact(wall, 1e-6)
+
+    # the same index as the separate function gives
+    from hydromt_sfincs.workflows.cog import _cell_centres
+
+    xc, yc = _cell_centres(model)
+    two_step = tmp_path / "index_two_step.tif"
+    assert apply_structures_to_index_cog(plain, two_step, [wall], xc, yc) == nchanged
+    with rasterio.open(two_step) as s2:
+        np.testing.assert_array_equal(s2.read(), np.concatenate([i1[None], blocked]))
+
+
+def test_create_index_cog_structures_options(quadtree_model, tmp_path):
+    grid = quadtree_model.grid_component
+    dem = _topobathy_for(quadtree_model, tmp_path)
+    out = tmp_path / "index.tif"
+
+    with pytest.raises(ValueError, match="'model'"):
+        grid.create_index_cog(out, dem, structures="everything")
+
+    # "model": the thin dams and weirs of the model (this one has a weir)
+    lines = []
+    for component in (quadtree_model.thin_dams, quadtree_model.weirs):
+        if len(component.data) > 0:  # an empty component has no geometry column
+            lines += list(component.data.geometry)
+    assert len(lines) > 0
+    n_model = grid.create_index_cog(out, dem, structures="model")
+    assert n_model > 0
+    with rasterio.open(out) as src:
+        assert src.count == 4
+        from_model = src.read()
+    explicit = tmp_path / "index_explicit.tif"
+    assert grid.create_index_cog(explicit, dem, structures=lines) == n_model
+    with rasterio.open(explicit) as src:
+        np.testing.assert_array_equal(src.read(), from_model)
+
+    # without any structure the plain index is written
+    assert grid.create_index_cog(out, dem, structures=[]) == 0
+    with rasterio.open(out) as src:
+        assert src.count == 1
+    assert not list(tmp_path.glob("*_structures_tmp*"))
+
+
+def test_create_index_cog_with_structures_other_crs(quadtree_model, tmp_path):
+    """The topobathy can be in another CRS than the model: the structures (given in
+    the model CRS) are stored in the CRS of the raster."""
+    dem = _topobathy_for(quadtree_model, tmp_path, crs=4326)
+    wall = _wall_through(quadtree_model)
+    out = tmp_path / "index.tif"
+    nchanged = quadtree_model.grid_component.create_index_cog(
+        out, dem, structures=[wall]
+    )
+    assert nchanged > 0
+    with rasterio.open(out) as src:
+        assert src.crs.to_epsg() == 4326 and src.count == 4
+    stored = read_structures_from_index(out)[0]
+    lon, lat = stored.coords[0]
+    assert -180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0
