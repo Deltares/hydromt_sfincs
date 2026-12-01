@@ -348,3 +348,94 @@ def test_write_gis_and_model_round_trip(model, tmp_path):
     mod.root.set(other, mode="w+")
     mod.dike_breaches.write()
     assert not (other / "sfincs.dkb").exists()
+
+
+def test_read_file_without_dike_breaches_empties_the_component(model_config, tmp_path):
+    comp = model_config.dike_breaches
+    comp.create(_lines((SRC_1, SRC_2)), **BREACH)
+    assert comp.nr_lines == 1
+    (tmp_path / "pumps.dkb").write_text(
+        f"""
+[[src_structure]]
+name  = "a_pump"
+type  = "pump"
+src_1 = [{SRC_1[0]}, {SRC_1[1]}]
+src_2 = [{SRC_2[0]}, {SRC_2[1]}]
+q     = 1.0
+"""
+    )
+    comp.read(tmp_path / "pumps.dkb")
+    assert comp.nr_lines == 0
+
+
+@pytest.mark.parametrize("core", [1.5, 2.9, "sand", True])
+def test_dike_core_must_be_1_or_2(model_config, tmp_path, core):
+    """A value like 1.5 is not rounded to a valid material."""
+    comp = model_config.dike_breaches
+    with pytest.raises(ValueError, match="dike_core"):
+        comp.create(_lines((SRC_1, SRC_2)), dike_core=core, **BREACH)
+    with pytest.raises(ValueError, match="dike_core"):
+        comp.create(_lines((SRC_1, SRC_2), dike_core=[core]), **BREACH)
+
+    # a whole number is fine, also as a float, and is stored as an integer
+    comp.create(_lines((SRC_1, SRC_2)), dike_core=2.0, **BREACH)
+    assert comp.data["dike_core"].tolist() == [2]
+    assert isinstance(comp.data["dike_core"].tolist()[0], int)
+
+    value = f'"{core}"' if isinstance(core, str) else str(core).lower()
+    (tmp_path / "my.dkb").write_text(
+        f"""
+[[src_structure]]
+name      = "north_breach"
+type      = "dike_breach"
+src_1     = [{SRC_1[0]}, {SRC_1[1]}]
+src_2     = [{SRC_2[0]}, {SRC_2[1]}]
+z_crest   = 5.0
+z_min     = 1.0
+t0        = 3600.0
+B0        = 10.0
+dike_core = {value}
+"""
+    )
+    with pytest.raises(ValueError, match="dike_core"):
+        comp.read(tmp_path / "my.dkb")
+
+
+@pytest.mark.parametrize(
+    "rules, message",
+    [
+        ({"operation": "open", "when": "z1>1"}, "must be a list"),
+        ("open when z1>1", "must be a list"),
+        ([None], "Rule 1"),
+        (["open when z1>1"], "Rule 1"),
+        ([{"operation": "open", "when": "z1>1"}, 5], "Rule 2"),
+    ],
+)
+def test_rules_of_another_shape_are_rejected(model_config, tmp_path, rules, message):
+    comp = model_config.dike_breaches
+    with pytest.raises(ValueError, match=message):
+        comp.create(_lines((SRC_1, SRC_2)), rules=rules, **BREACH)
+    columns = {k: [v] for k, v in BREACH.items()}
+    with pytest.raises(ValueError, match=message):
+        comp.set(_lines((SRC_1, SRC_2), rules=[rules], **columns))
+    assert comp.nr_lines == 0
+
+    # in a file: one rule table instead of an array of tables
+    (tmp_path / "my.dkb").write_text(
+        f"""
+[[src_structure]]
+name      = "north_breach"
+type      = "dike_breach"
+src_1     = [{SRC_1[0]}, {SRC_1[1]}]
+src_2     = [{SRC_2[0]}, {SRC_2[1]}]
+z_crest   = 5.0
+z_min     = 1.0
+t0        = 3600.0
+B0        = 10.0
+[src_structure.rule]
+operation = "open"
+when      = "z1>1"
+"""
+    )
+    with pytest.raises(ValueError, match="must be a list"):
+        comp.read(tmp_path / "my.dkb")

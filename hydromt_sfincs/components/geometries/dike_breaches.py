@@ -1,5 +1,6 @@
 import json
 import logging
+from collections.abc import Mapping
 from datetime import datetime
 from os.path import join
 from pathlib import Path
@@ -156,6 +157,8 @@ class SfincsDikeBreaches(ModelComponent):
                 abs_file_path,
             )
         if not entries:
+            # the file has no dike breaches: neither has the component
+            self._data = gpd.GeoDataFrame()
             return
 
         rows = []
@@ -178,7 +181,8 @@ class SfincsDikeBreaches(ModelComponent):
             for key in _REQUIRED:
                 row[key] = float(entry[key])
             row["t_breach"] = float(entry.get("t_breach", _DEFAULTS["t_breach"]))
-            row["dike_core"] = int(entry.get("dike_core", _DEFAULTS["dike_core"]))
+            # checked in set(), before it is made an integer
+            row["dike_core"] = entry.get("dike_core", _DEFAULTS["dike_core"])
             row["submergence_ratio"] = float(
                 entry.get("submergence_ratio", _DEFAULTS["submergence_ratio"])
             )
@@ -321,6 +325,7 @@ class SfincsDikeBreaches(ModelComponent):
             _clean_rules(r, gdf["name"].iloc[i] or i + 1) for i, r in enumerate(stored)
         ]
         _validate(gdf)
+        gdf["dike_core"] = [int(v) for v in gdf["dike_core"]]
         # the columns of the component first, in a fixed order
         columns = ["name", *_REQUIRED, *_DEFAULTS, "rules"]
         others = [c for c in gdf.columns if c not in columns]
@@ -555,7 +560,8 @@ class SfincsDikeBreaches(ModelComponent):
                     f"dike_breaches.create: column {col} has rows without a value "
                     "and there is no argument to fill them."
                 )
-            gdf[col] = [int(v) if col == "dike_core" else float(v) for v in values]
+            # dike_core is checked in set(), before it is made an integer
+            gdf[col] = values if col == "dike_core" else [float(v) for v in values]
 
         # Observation points
         for obs, coords in (
@@ -576,8 +582,14 @@ class SfincsDikeBreaches(ModelComponent):
         for value in stored:
             if isinstance(value, str) and value.strip():
                 value = json.loads(value)  # as written to the gis file
-            row_rules.append(value if isinstance(value, list) else rules)
-        gdf["rules"] = [[dict(r) for r in value or []] for value in row_rules]
+            if _is_missing(value) or (isinstance(value, str) and not value.strip()):
+                value = rules
+            row_rules.append(value)
+        # checked in set()
+        gdf["rules"] = [
+            list(value) if isinstance(value, (list, tuple)) else value
+            for value in row_rules
+        ]
 
         self.set(gdf, merge=merge)
         self.model.config.set("dkbfile", self._filename)
@@ -598,13 +610,24 @@ def _is_missing(value) -> bool:
 def _clean_rules(rules, label) -> list[dict]:
     """Rules as an ordered list of ``{"operation", "when"}`` dicts.
 
-    Raises a ValueError for a rule with an unknown operation or without a
-    condition.
+    ``None`` (or NaN, in a column) means no rules. Raises a ValueError for
+    anything else that is not a list of dicts, and for a rule with an unknown
+    operation or without a condition.
     """
-    if not isinstance(rules, (list, tuple)):
+    if _is_missing(rules):
         return []
+    if not isinstance(rules, (list, tuple)):
+        raise ValueError(
+            f"The rules of dike breach {label!r} must be a list of "
+            f"{{'operation', 'when'}} dicts, got {rules!r}."
+        )
     cleaned = []
     for j, rule in enumerate(rules):
+        if not isinstance(rule, Mapping):
+            raise ValueError(
+                f"Rule {j + 1} of dike breach {label!r} is not valid: it must be "
+                f"an {{'operation', 'when'}} dict, got {rule!r}."
+            )
         operation = str(rule.get("operation", "")).lower().strip()
         when = str(rule.get("when", "") or "").strip()
         if operation not in _RULE_OPERATIONS or not when:
@@ -645,7 +668,12 @@ def _validate(gdf: gpd.GeoDataFrame) -> None:
                 f"{label}: submergence_ratio must be larger than 0 and at most 1, "
                 f"got {values['submergence_ratio']}."
             )
-        if row["dike_core"] not in _DIKE_CORES:
+        core = row["dike_core"]
+        if (
+            isinstance(core, (bool, np.bool_))
+            or not isinstance(core, (int, float, np.integer, np.floating))
+            or core not in _DIKE_CORES
+        ):
             raise ValueError(
                 f"{label}: dike_core must be 1 (sand) or 2 (clay), "
                 f"got {row['dike_core']!r}."
