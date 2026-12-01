@@ -283,6 +283,12 @@ Geometries
    components.geometries.SfincsDrainageStructures.write
    components.geometries.SfincsDrainageStructures.create
 
+   components.geometries.SfincsDikeBreaches
+   components.geometries.SfincsDikeBreaches.data
+   components.geometries.SfincsDikeBreaches.read
+   components.geometries.SfincsDikeBreaches.write
+   components.geometries.SfincsDikeBreaches.create
+
 Forcing
 --------
 

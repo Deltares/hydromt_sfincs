@@ -67,6 +67,7 @@ from hydromt_sfincs.components.forcing import (
 # Geomatries/structures components
 from hydromt_sfincs.components.geometries import (
     SfincsCrossSections,
+    SfincsDikeBreaches,
     SfincsDrainageStructures,
     SfincsObservationPoints,
     SfincsRunupGauges,
@@ -130,6 +131,7 @@ class SfincsModel(Model):
         "weirs": SfincsWeirs,
         "wave_makers": SfincsWaveMakers,
         "drainage_structures": SfincsDrainageStructures,
+        "dike_breaches": SfincsDikeBreaches,
     }
     _FORCING_COMPONENTS = {
         "rivers": SfincsRivers,
@@ -1097,6 +1099,11 @@ class SfincsModel(Model):
     def drainage_structures(self) -> SfincsDrainageStructures:
         """Instance of :py:class:`~hydromt_sfincs.components.geometries.drainage_structures.SfincsDrainageStructures`."""
         return self.components["drainage_structures"]
+
+    @property
+    def dike_breaches(self) -> SfincsDikeBreaches:
+        """Instance of :py:class:`~hydromt_sfincs.components.geometries.dike_breaches.SfincsDikeBreaches`."""
+        return self.components["dike_breaches"]
 
     @property
     def rivers(self) -> SfincsRivers:

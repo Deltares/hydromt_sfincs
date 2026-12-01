@@ -253,6 +253,9 @@ observation points to monitor water levels at specific locations or weirs to rep
    * - :py:class:`drainage_structures <hydromt_sfincs.components.geometries.drainage_structures.SfincsDrainageStructures>`
      - Drainage infrastructure.
      - ``drnfile``
+   * - :py:class:`dike_breaches <hydromt_sfincs.components.geometries.dike_breaches.SfincsDikeBreaches>`
+     - Dike breaches that deepen and widen in time (prototype in SFINCS v2026.02).
+     - ``dkbfile``
 
 Forcing components
 ------------------
