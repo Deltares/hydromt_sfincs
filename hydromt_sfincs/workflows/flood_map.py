@@ -246,7 +246,9 @@ class FloodMap:
             Path to the GeoTIFF file.
         """
         self.ds = xr.Dataset()
-        self.ds["water_depth"] = rioxarray.open_rasterio(tiffile, masked=True).squeeze()
+        self.ds[self.data_array_name] = rioxarray.open_rasterio(
+            tiffile, masked=True
+        ).squeeze()
 
     def set_cell_layout(self, n: np.ndarray, m: np.ndarray) -> None:
         """Set the row/column position of every cell, for 2-D map output.
@@ -708,6 +710,28 @@ class FloodMap:
         vol = np.where(zs >= zmax, vmax + (zs - zmax) * self.area, vol)
         return np.where(zs <= zl[:, 0], 0.0, vol)
 
+    def _level_from_volume_table(self, vol: np.ndarray) -> np.ndarray:
+        """Water level at cell volume ``vol`` from the ``z_level`` table.
+
+        The inverse of :meth:`_cell_volume_from_level`: inside the table the
+        level is interpolated linearly in volume, as SFINCS does; above it the
+        level rises linearly with the cell area. Dry cells get ``-inf``.
+        """
+        sg = self.subgrid
+        zl = sg["z_level"]
+        vmax = sg["z_volmax"]
+        ncell, nlev = zl.shape
+        safe_vmax = np.where(vmax > 0.0, vmax, 1.0)
+        frac = np.where(vmax > 0.0, vol / safe_vmax, np.inf)
+        pos = np.clip(frac * (nlev - 1), 0.0, nlev - 1.0)
+        j = np.minimum(np.floor(pos).astype(int), nlev - 2)
+        w = pos - j
+        rows = np.arange(ncell)
+        z_in = zl[rows, j] * (1.0 - w) + zl[rows, j + 1] * w
+        z_above = sg["z_zmax"] + (vol - vmax) / self.area
+        zs = np.where(frac < 1.0, z_in, z_above)
+        return np.where(vol > 0.0, zs, -np.inf)
+
     def _residual_level(self, vol: np.ndarray) -> np.ndarray:
         """Residual water level ``eta`` at cell volume ``vol`` from ``z_level_res``.
 
@@ -822,8 +846,12 @@ class FloodMap:
 
         # Cell volume: given, or recovered from the water level
         zs_cell = None
-        if self.zs is not None and not isinstance(self.zs, float):
-            zs_cell = np.asarray(self.zs, dtype=np.float64).reshape(ncell)
+        if self.zs is not None:
+            zs_arr = np.asarray(self.zs, dtype=np.float64)
+            if zs_arr.ndim == 0:  # one level for all cells
+                zs_cell = np.full(ncell, float(zs_arr))
+            else:
+                zs_cell = zs_arr.reshape(ncell)
         if self.volume is not None:
             vol = self.volume.reshape(ncell)
         elif zs_cell is not None:
@@ -844,7 +872,7 @@ class FloodMap:
             raw_relief = np.maximum(sg["z_zmax"] - sg["z_level"][:, 0], 1.0e-3)
             horizontal |= res_relief > self.slope_max_residual_ratio * raw_relief
         if zs_cell is None:
-            zs_cell = sg["z_zmax"] + (vol - sg["z_volmax"]) / self.area
+            zs_cell = self._level_from_volume_table(vol)
         zs_cell = np.where(np.isfinite(zs_cell), zs_cell, -np.inf)
         # Level used to draw horizontal-rule cells: the horizontal level that
         # holds the cell volume on the topobathy pixels (mass-consistent). The
@@ -1140,7 +1168,7 @@ class FloodMap:
 
     def make(
         self,
-        max_pixel_size: float = 0.0,
+        max_pixel_size: float | None = None,
         bbox: tuple[float, float, float, float] | None = None,
     ) -> xr.Dataset:
         """Compute flood depth from water levels, topobathy, and cell indices.
@@ -1151,9 +1179,10 @@ class FloodMap:
 
         Parameters
         ----------
-        max_pixel_size : float
-            Maximum pixel size in metres for overview selection. If 0.0,
-            the native resolution is used.
+        max_pixel_size : float | None
+            Maximum pixel size in metres for overview selection. ``None``
+            (default) uses the ``max_pixel_size`` of the instance; 0.0 reads
+            the native resolution.
         bbox : tuple[float, float, float, float] | None
             Bounding box ``(minx, miny, maxx, maxy)`` to clip the data.
 
@@ -1162,12 +1191,15 @@ class FloodMap:
         xr.Dataset
             Dataset containing the computed flood depth array.
         """
-        overview_level = 0
+        if max_pixel_size is None:
+            max_pixel_size = self.max_pixel_size
 
+        # None: native resolution; otherwise the index of the overview to read
+        overview_level = None
         if max_pixel_size > 0.0:
             overview_level = get_appropriate_overview_level(self.zb, max_pixel_size)
 
-        if overview_level == 0:
+        if overview_level is None:
             zb = rioxarray.open_rasterio(self.zb)
         else:
             zb = rioxarray.open_rasterio(self.zb, overview_level=overview_level)
@@ -1198,7 +1230,7 @@ class FloodMap:
                 maxy=clip_bbox[3],
             )
 
-        if overview_level == 0:
+        if overview_level is None:
             indices = rioxarray.open_rasterio(self.indices)
         else:
             indices = rioxarray.open_rasterio(
@@ -1236,8 +1268,8 @@ class FloodMap:
                 self._blocked = bl if (bl >= 0).any() else None
             h = self._surface_slope(indices, zb, valid) - zb.to_numpy()[:]
             self._blocked = None
-        elif isinstance(self.zs, float):
-            h = np.full(zb.shape, self.zs) - zb.to_numpy()[:]
+        elif np.ndim(self.zs) == 0:
+            h = np.full(zb.shape, float(self.zs)) - zb.to_numpy()[:]
         else:
             h = self.zs[indices] - zb.to_numpy()[:]
         h[no_data_mask] = np.nan
@@ -1259,6 +1291,7 @@ class FloodMap:
                 minx=bbox[0], miny=bbox[1], maxx=bbox[2], maxy=bbox[3]
             )
             self.ds = cropped.to_dataset(name=self.data_array_name)
+        return self.ds
 
     def write(self, output_file: str | Path = "") -> None:
         """Write the flood map to a GeoTIFF or NetCDF file.
@@ -1327,9 +1360,11 @@ class FloodMap:
         file_name : str
             Output PNG file path.
         xlim : list[float] | None
-            Longitude extent ``[lon_min, lon_max]``.
+            Longitude extent ``[lon_min, lon_max]``. ``None``: the extent of
+            the topobathy raster.
         ylim : list[float] | None
-            Latitude extent ``[lat_min, lat_max]``.
+            Latitude extent ``[lat_min, lat_max]``. ``None``: the extent of
+            the topobathy raster.
         width : int
             Width in pixels for resolution calculation.
 
@@ -1346,6 +1381,20 @@ class FloodMap:
             return False
 
         try:
+            if xlim is None or ylim is None:
+                # Extent of the topobathy raster, in longitude and latitude
+                b = self.zb.bounds
+                to_lonlat = Transformer.from_crs(
+                    self.zb.crs, "EPSG:4326", always_xy=True
+                )
+                lons, lats = to_lonlat.transform(
+                    [b.left, b.left, b.right, b.right],
+                    [b.bottom, b.top, b.bottom, b.top],
+                )
+                if xlim is None:
+                    xlim = [min(lons), max(lons)]
+                if ylim is None:
+                    ylim = [min(lats), max(lats)]
             lon_min = xlim[0]
             lat_min = ylim[0]
             lon_max = xlim[1]
@@ -1608,7 +1657,7 @@ class FloodMap:
 
 def get_appropriate_overview_level(
     src: rasterio.io.DatasetReader, max_pixel_size: float
-) -> int:
+) -> int | None:
     """Determine the appropriate rasterio overview level for a target resolution.
 
     Parameters
@@ -1620,8 +1669,11 @@ def get_appropriate_overview_level(
 
     Returns
     -------
-    int
-        The overview level index (0 = native resolution).
+    int | None
+        Index of the coarsest overview whose pixels are not larger than
+        ``max_pixel_size``, as used by ``rasterio.open(overview_level=...)``
+        (0 is the first overview). ``None`` when the native resolution must
+        be read: no overviews, or none fine enough.
     """
     original_resolution = src.res
     if src.crs.is_geographic:
@@ -1633,14 +1685,14 @@ def get_appropriate_overview_level(
     overview_levels = src.overviews(1)
 
     if not overview_levels:
-        return 0
+        return None
 
     resolutions = [
         (original_resolution[0] * factor, original_resolution[1] * factor)
         for factor in overview_levels
     ]
 
-    selected_overview = 0
+    selected_overview = None
     for i, (x_res, y_res) in enumerate(resolutions):
         if x_res <= max_pixel_size and y_res <= max_pixel_size:
             selected_overview = i

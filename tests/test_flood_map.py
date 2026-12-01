@@ -293,3 +293,121 @@ def test_structure_aware_index(tilted, tmp_path):
     fm.make()
     assert np.isfinite(fm.ds[fm.data_array_name].to_numpy()[:, strip]).all()
     fm.close()
+
+
+def _add_overviews(*files):
+    for f in files:
+        with rasterio.open(f, "r+") as dst:
+            dst.build_overviews([2, 4], rasterio.enums.Resampling.nearest)
+
+
+def test_overview_level(tilted):
+    """rasterio counts overviews from 0, so the native resolution is None."""
+    from hydromt_sfincs.workflows.flood_map import get_appropriate_overview_level
+
+    dem, index, *_ = tilted
+    with rasterio.open(dem) as src:
+        assert get_appropriate_overview_level(src, 100.0) is None  # no overviews
+    _add_overviews(dem, index)
+    with rasterio.open(dem) as src:  # 2 m pixels, overviews of 4 and 8 m
+        assert get_appropriate_overview_level(src, 3.0) is None
+        assert get_appropriate_overview_level(src, 4.0) == 0
+        assert get_appropriate_overview_level(src, 7.9) == 0
+        assert get_appropriate_overview_level(src, 8.0) == 1
+        assert get_appropriate_overview_level(src, 100.0) == 1
+
+
+def test_make_returns_dataset_and_uses_max_pixel_size(tilted):
+    dem, index, *_ = tilted
+    _add_overviews(dem, index)
+    zs = np.full(NMAX * MMAX, 30.0)
+
+    fm = FloodMap(topobathy_file=dem, index_file=index, hmin=0.05)
+    fm.set_water_level(zs)
+    ds = fm.make()
+    assert ds is fm.ds
+    assert ds["water_depth"].shape == (NMAX * REFI, MMAX * REFI)
+    # explicit argument: first overview (4 m)
+    assert fm.make(max_pixel_size=5.0)["water_depth"].shape == (
+        NMAX * REFI // 2,
+        MMAX * REFI // 2,
+    )
+    fm.close()
+
+    # the value given to the constructor is used when make() gets none ...
+    fm = FloodMap(topobathy_file=dem, index_file=index, hmin=0.05, max_pixel_size=8.0)
+    fm.set_water_level(zs)
+    assert fm.make()["water_depth"].shape == (NMAX * REFI // 4, MMAX * REFI // 4)
+    # ... and 0.0 still asks for the native resolution
+    assert fm.make(max_pixel_size=0.0)["water_depth"].shape == (
+        NMAX * REFI,
+        MMAX * REFI,
+    )
+    fm.close()
+
+
+def test_read_uses_data_array_name(tilted, tmp_path):
+    dem, index, *_ = tilted
+    fm = FloodMap(topobathy_file=dem, index_file=index, hmin=0.05)
+    fm.set_water_level(np.full(NMAX * MMAX, 12.013))
+    fm.make()
+    fm.cmap = None
+    fm.write(str(tmp_path / "depth.tif"))
+    h = fm.ds["water_depth"].to_numpy()
+    fm.close()
+
+    fm2 = FloodMap(data_array_name="hmax")
+    fm2.read(tmp_path / "depth.tif")
+    assert list(fm2.ds.data_vars) == ["hmax"]
+    np.testing.assert_allclose(fm2.ds["hmax"].to_numpy(), h, atol=1e-5, equal_nan=True)
+
+
+def test_scalar_water_level(tilted):
+    """One water level for all cells works in both methods; in the slope method the
+    cell volumes are then recovered from the level."""
+    dem, index, subgrid, geom, zg = tilted
+    level = float(np.percentile(zg, 40))
+    fm = FloodMap(topobathy_file=dem, index_file=index, hmin=0.0)
+    for value in (level, np.float64(level), np.array(level)):
+        fm.set_water_level(value)
+        fm.set_method("level")
+        fm.make()
+        h = _depth(fm)
+        np.testing.assert_allclose(
+            np.nan_to_num(h), np.maximum(level - zg, 0.0), atol=1e-4
+        )
+    fm.set_subgrid(subgrid, geom["xc"], geom["yc"], geom["area"])
+    fm.set_slope_options(surface_mode="cell", flat_level_rule=False)
+    fm.set_water_level(level)
+    fm.make()
+    assert np.isfinite(_depth(fm)).any()
+    fm.close()
+
+
+def test_level_from_volume_table_inverts_the_table(tilted):
+    """Without a water level, the level of a cell comes from its volume through the
+    z_level table, for partly filled cells as well as full ones."""
+    dem, index, subgrid, geom, _ = tilted
+    fm = FloodMap(topobathy_file=dem, index_file=index)
+    fm.set_subgrid(subgrid, geom["xc"], geom["yc"], geom["area"])
+    sg = fm.subgrid
+    rng = np.random.default_rng(1)
+    for frac in (0.05, 0.4, 0.999, 1.5):
+        vol = sg["z_volmax"] * frac * rng.uniform(0.9, 1.0, sg["z_volmax"].size)
+        zs = fm._level_from_volume_table(vol)
+        np.testing.assert_allclose(fm._cell_volume_from_level(zs), vol, rtol=1e-6)
+        if frac < 1.0:  # partly filled: between the lowest pixel and z_zmax
+            assert (zs > sg["z_level"][:, 0]).all() and (zs < sg["z_zmax"]).all()
+    assert np.isneginf(fm._level_from_volume_table(np.zeros(NMAX * MMAX))).all()
+    fm.close()
+
+
+def test_map_overlay_without_extent(tilted, tmp_path):
+    pytest.importorskip("matplotlib")
+    dem, index, *_ = tilted
+    fm = FloodMap(topobathy_file=dem, index_file=index, hmin=0.05)
+    fm.set_water_level(np.full(NMAX * MMAX, 30.0))
+    out = tmp_path / "overlay.png"
+    assert fm.map_overlay(str(out), width=200) is True
+    assert out.exists() and out.stat().st_size > 0
+    fm.close()
