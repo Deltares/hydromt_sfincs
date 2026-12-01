@@ -109,6 +109,8 @@ Geometries create methods
      - This component adds line element structures to the model (weirfile).
    * - :py:meth:`drainage_structures.create <hydromt_sfincs.components.geometries.SfincsDrainageStructures.create>`
      - This component adds drainage structures (pump, culvert, one-way-valve) to the model (drnfile).
+   * - :py:meth:`urban_drainage_areas.create <hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create>`
+     - This component adds urban drainage zones (piped drainage, injection wells) from polygons to the model (urbfile).
 
 Forcing create methods
 ----------------------
