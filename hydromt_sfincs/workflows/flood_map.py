@@ -1472,9 +1472,8 @@ class FloodMap:
                     if "upper_value" in cv and "lower_value" in cv:
                         legend_item["lower_value"] = cv["lower_value"]
                         legend_item["upper_value"] = cv["upper_value"]
-                        legend_item["text"] = (
-                            f"{cv['lower_value']}--{cv['upper_value']} m"
-                        )
+                        text = f"{cv['lower_value']}--{cv['upper_value']} m"
+                        legend_item["text"] = text
                     elif "upper_value" in cv:
                         legend_item["upper_value"] = cv["upper_value"]
                         legend_item["text"] = f"{cv['lower_value']}- m"
