@@ -182,3 +182,93 @@ def test_urban_drainage_areas_delete_clear(model_config, zones_gdf):
     model_config.urban_drainage_areas.clear()
     assert model_config.urban_drainage_areas.data.empty
     assert model_config.config.get("urbfile") is None
+
+
+def test_urban_drainage_areas_required_fields(model_config, zones_gdf):
+    """The fields SFINCS requires for a zone's type are not filled with defaults."""
+    for column in ("injection_rate", "maximum_capacity"):
+        bad = zones_gdf.copy()
+        bad.loc[bad["type"] == "injection_well", column] = np.nan
+        with pytest.raises(ValueError, match=column):
+            model_config.urban_drainage_areas.set(bad, merge=False)
+
+    no_outfall = zones_gdf.copy()
+    no_outfall.loc[no_outfall["type"] == "piped_drainage", "outfall_x"] = np.nan
+    with pytest.raises(ValueError, match="outfall_x"):
+        model_config.urban_drainage_areas.set(no_outfall, merge=False)
+    # ... unless the zone has no outfall
+    no_outfall.loc[no_outfall["type"] == "piped_drainage", "include_outfall"] = False
+    model_config.urban_drainage_areas.set(no_outfall, merge=False)
+    assert model_config.urban_drainage_areas.nr_areas == 2
+
+
+def test_urban_drainage_areas_outfall_written_only_when_included(
+    model_config, zones_gdf, tmp_path
+):
+    gdf = zones_gdf.copy()
+    gdf.loc[gdf["type"] == "piped_drainage", "include_outfall"] = False
+    model_config.root.set(tmp_path, mode="w+")
+    model_config.urban_drainage_areas.set(gdf, merge=False)
+    model_config.config.set("urbfile", "sfincs.urb")
+    model_config.urban_drainage_areas.write()
+    with open(tmp_path / "sfincs.urb", "rb") as f:
+        zones = {z["name"]: z for z in tomllib.load(f)["urban_drainage_zone"]}
+    assert "outfall" not in zones["downtown"]
+    assert zones["downtown"]["include_outfall"] is False
+    assert "outfall" not in zones["north_well_field"]
+
+    gdf.loc[gdf["type"] == "piped_drainage", "include_outfall"] = True
+    model_config.urban_drainage_areas.set(gdf, merge=False)
+    model_config.urban_drainage_areas.write()
+    with open(tmp_path / "sfincs.urb", "rb") as f:
+        zones = {z["name"]: z for z in tomllib.load(f)["urban_drainage_zone"]}
+    assert len(zones["downtown"]["outfall"]) == 2
+
+
+def test_urban_drainage_areas_rejects_holes(model_config, zones_gdf):
+    gdf = zones_gdf.copy()
+    outer = gdf.geometry.iloc[0]
+    hole = outer.buffer(-0.25 * (outer.bounds[2] - outer.bounds[0]))
+    gdf.loc[gdf.index[0], "geometry"] = Polygon(
+        outer.exterior.coords, [hole.exterior.coords]
+    )
+    with pytest.raises(ValueError, match="holes"):
+        model_config.urban_drainage_areas.set(gdf, merge=False)
+
+
+def test_urban_drainage_areas_merge_rejects_existing_name(model_config, zones_gdf):
+    comp = model_config.urban_drainage_areas
+    comp.set(zones_gdf.iloc[[0]], merge=False)
+    with pytest.raises(ValueError, match="already in use"):
+        comp.set(zones_gdf.iloc[[0]], merge=True)
+    comp.set(zones_gdf.iloc[[1]], merge=True)
+    assert comp.list_names == ["downtown", "north_well_field"]
+
+
+def test_urban_drainage_areas_create(model_config, zones_gdf):
+    """create(): zones from a GeoDataFrame in another CRS, without name and
+    polygon_file columns; sets urbfile in the config."""
+    comp = model_config.urban_drainage_areas
+    source = zones_gdf.drop(columns=["name", "polygon_file"]).to_crs(4326)
+    assert model_config.config.get("urbfile") is None
+
+    comp.create(source, polygon_file="zones.pol")
+
+    data = comp.data
+    assert data.crs == model_config.crs
+    assert comp.nr_areas == 2
+    assert list(data["name"]) == ["urb_0001", "urb_0002"]
+    assert set(data["polygon_file"]) == {"zones.pol"}
+    assert list(data["type"]) == ["piped_drainage", "injection_well"]
+    assert model_config.config.get("urbfile") == "sfincs.urb"
+    # the piped zone keeps its outfall (given in the model CRS) and settings
+    assert data["outfall_x"].iloc[0] == pytest.approx(zones_gdf["outfall_x"].iloc[0])
+    assert data["design_precip"].iloc[0] == 20.0
+    # the polygons are back in the model CRS
+    assert (
+        data.geometry.iloc[0].centroid.distance(zones_gdf.geometry.iloc[0].centroid)
+        < 1.0
+    )
+
+    with pytest.raises(ValueError, match="'type' column"):
+        comp.create(source.drop(columns=["type"]), merge=False)

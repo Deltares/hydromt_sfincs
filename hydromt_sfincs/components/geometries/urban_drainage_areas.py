@@ -47,13 +47,14 @@ logger = logging.getLogger(f"hydromt.{__name__}")
 _VALID_TYPES = ("piped_drainage", "injection_well")
 
 
-# Default value for every non-core column. :meth:`set` applies these to
-# every row so that the GeoDataFrame always carries the full schema
-# regardless of which zone types are present. Columns whose default is
-# ``np.nan`` are the XOR / per-type fields (``design_precip`` vs
-# ``max_outfall_rate`` for piped drainage, ``injection_rate`` /
-# ``maximum_capacity`` for injection wells); the relevant one is
-# populated by the user and the irrelevant one stays NaN.
+# Fill value for every non-core column. :meth:`set` applies these to every
+# row *after* validation, so that the GeoDataFrame always carries the full
+# schema regardless of which zone types are present. They only fill the
+# columns a row did not need: the fields SFINCS requires for a zone's own
+# type (``design_precip`` or ``max_outfall_rate`` and, with an outfall,
+# ``outfall_x`` / ``outfall_y`` for piped drainage; ``injection_rate`` and
+# ``maximum_capacity`` for injection wells) must be given and are checked
+# before the fill.
 _DEFAULTS: dict = {
     "h_threshold": 0.02,
     "outfall_x": 0.0,
@@ -277,6 +278,17 @@ class SfincsUrbanDrainageAreas(ModelComponent):
         """
         if not gdf.geometry.type.isin(["Polygon"]).all():
             raise ValueError("Urban drainage areas must be Polygon geometries.")
+        # The .pol file holds one ring per zone, so a hole cannot be stored
+        with_holes = gdf.geometry.apply(lambda g: len(g.interiors) > 0)
+        if with_holes.any():
+            names = (
+                gdf.loc[with_holes, "name"].astype(str).tolist()
+                if "name" in gdf.columns
+                else list(gdf.index[with_holes])
+            )
+            raise ValueError(
+                f"Urban drainage areas cannot have holes (interior rings): {names}"
+            )
         if gdf.crs is None:
             raise ValueError("Input GeoDataFrame must have a CRS set.")
         if self.model.crs is not None and gdf.crs != self.model.crs:
@@ -311,6 +323,16 @@ class SfincsUrbanDrainageAreas(ModelComponent):
                         f"Zone {row['name']!r}: piped_drainage needs "
                         "'design_precip' or 'max_outfall_rate'"
                     )
+                include_outfall = row.get("include_outfall")
+                if pd.isna(include_outfall):
+                    include_outfall = _DEFAULTS["include_outfall"]
+                if bool(include_outfall) and not (
+                    pd.notna(row.get("outfall_x")) and pd.notna(row.get("outfall_y"))
+                ):
+                    raise ValueError(
+                        f"Zone {row['name']!r}: piped_drainage needs 'outfall_x' "
+                        "and 'outfall_y' (or set 'include_outfall' to False)"
+                    )
             elif row["type"] == "injection_well":
                 if not pd.notna(row.get("injection_rate")):
                     raise ValueError(
@@ -338,6 +360,13 @@ class SfincsUrbanDrainageAreas(ModelComponent):
                 gdf = gdf.loc[within].reset_index(drop=True)
 
         if merge and self._data is not None and not self._data.empty:
+            existing = set(self._data["name"].astype(str))
+            dups = [n for n in gdf["name"].astype(str) if n in existing]
+            if dups:
+                raise ValueError(
+                    f"Zone name(s) already in use: {dups}. Zone names must be "
+                    "unique: SFINCS matches each zone to its polygon by name."
+                )
             gdf = gpd.GeoDataFrame(
                 pd.concat([self._data, gdf], ignore_index=True),
                 crs=self.model.crs,
@@ -445,7 +474,9 @@ def _row_to_toml_table(row: pd.Series) -> dict:
     }
 
     if row["type"] == "piped_drainage":
-        out["outfall"] = [float(row["outfall_x"]), float(row["outfall_y"])]
+        # SFINCS needs the outfall only when the zone has one
+        if bool(row["include_outfall"]):
+            out["outfall"] = [float(row["outfall_x"]), float(row["outfall_y"])]
         if pd.notna(row["design_precip"]):
             out["design_precip"] = float(row["design_precip"])
         else:
