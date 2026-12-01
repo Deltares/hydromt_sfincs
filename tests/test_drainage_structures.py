@@ -480,3 +480,57 @@ def test_create_from_own_data_keeps_all_parameters(model_config):
         assert list(after[col]) == list(before[col]), col
     assert after.at[3, "rules"] == rules
     assert after.at[0, "rules"] == []
+
+
+def test_set_with_other_index_writes_legacy_file(model_config, tmp_path):
+    """The index labels of the input do not matter: the legacy file has one complete
+    row per structure."""
+    comp = model_config.drainage_structures
+    comp.read()
+    data = comp.data.copy()
+    data.index = [5, 6]
+    comp.set(data, merge=False)
+    assert list(comp.data.index) == [0, 1]
+
+    model_config.root.set(tmp_path, mode="w+")
+    comp.write()
+    lines = (tmp_path / "sfincs.drn").read_text().strip().split("\n")
+    assert len(lines) == 2
+    assert lines[0].split()[4:6] == ["1", "10.000"]
+    assert lines[1].split()[4:6] == ["2", "40.495"]
+
+
+def test_create_gate_flow_coef(model_config):
+    comp = model_config.drainage_structures
+    comp.create(_lines((SRC_1, SRC_2)), stype="gate", flow_coef=0.9, merge=False)
+    assert comp.data.at[0, "flow_coef"] == 0.9
+    # without the argument a gate gets 1.0 and a culvert 0.6
+    comp.create(_lines((SRC_1, SRC_2)), stype="gate", merge=False)
+    assert comp.data.at[0, "flow_coef"] == 1.0
+    comp.create(_lines((SRC_1_B, SRC_2_B)), stype="culvert_simple", merge=False)
+    assert comp.data.at[0, "flow_coef"] == 0.6
+    comp.create(_lines((SRC_1_B, SRC_2_B)), stype="culvert", merge=False)
+    assert comp.data.at[0, "flow_coef"] == 0.6
+
+
+def test_create_rules_column_overrides_argument(model_config):
+    """Like the other columns, a rules column takes precedence over the argument;
+    rows without rules in the column use the argument."""
+    own = [{"operation": "open", "when": "z1>0.5"}]
+    arg = [{"operation": "close", "when": "z1>2.0"}]
+    comp = model_config.drainage_structures
+    source = _lines(
+        (SRC_1, SRC_2),
+        (SRC_1_B, SRC_2_B),
+        (SRC_1, SRC_2_B),
+        rules=[own, None, []],
+    )
+    comp.create(source, stype="gate", rules=arg, merge=False)
+    assert comp.data.at[0, "rules"] == own
+    assert comp.data.at[1, "rules"] == arg
+    assert comp.data.at[2, "rules"] == []
+
+    # the structures of the component passed back in keep their own rules
+    comp.create(comp.data.copy(), stype="gate", rules=arg, merge=False)
+    assert comp.data.at[0, "rules"] == own
+    assert comp.data.at[2, "rules"] == []

@@ -63,9 +63,7 @@ _RULE_OPERATIONS = ("open", "close", "hold")
 _LEGACY_PAR_COLUMNS = ("par1", "par2", "par3", "par4", "par5", "par6")
 
 
-def _apply_legacy_columns(
-    gdf: gpd.GeoDataFrame, source: gpd.GeoDataFrame, keep_rules: bool = False
-) -> None:
+def _apply_legacy_columns(gdf: gpd.GeoDataFrame, source: gpd.GeoDataFrame) -> None:
     """Copy per-structure values given in the former column names into ``gdf``.
 
     ``source`` has the same rows as ``gdf``. Its ``discharge`` column (an alias
@@ -73,8 +71,7 @@ def _apply_legacy_columns(
     fixed-column file: the pump discharge; the flow coefficient of a simple
     culvert; and for a gate the width, sill elevation, Manning's n, the water
     level window in which it is open (``par4``, ``par5``) and the closing time.
-    Missing values are left alone. ``keep_rules`` leaves the gate rules as
-    they are.
+    Missing values are left alone.
     """
 
     def value(idx, column):
@@ -104,7 +101,7 @@ def _apply_legacy_columns(
                 if v is not None:
                     gdf.at[idx, name] = v
             zmin, zmax = value(idx, "par4"), value(idx, "par5")
-            if zmin is not None and zmax is not None and not keep_rules:
+            if zmin is not None and zmax is not None:
                 gdf.at[idx, "rules"] = [
                     {"operation": "open", "when": f"z1>{zmin} & z1<{zmax}"}
                 ]
@@ -611,7 +608,7 @@ class SfincsDrainageStructures(ModelComponent):
             geometry=self.data.geometry.values,
             crs=self.model.crs,
         )
-        for idx, row in self.data.iterrows():
+        for idx, (_, row) in enumerate(self.data.iterrows()):
             t = int(row["type"])
             if t == 1:
                 legacy.at[idx, "type"] = 1
@@ -667,7 +664,7 @@ class SfincsDrainageStructures(ModelComponent):
         abs_file_path.parent.mkdir(parents=True, exist_ok=True)
 
         tables: list[dict] = []
-        for idx, row in self.data.iterrows():
+        for idx, (_, row) in enumerate(self.data.iterrows()):
             coords = list(row.geometry.coords)
             x1, y1 = float(coords[0][0]), float(coords[0][1])
             x2, y2 = float(coords[-1][0]), float(coords[-1][1])
@@ -796,7 +793,7 @@ class SfincsDrainageStructures(ModelComponent):
             gdf = gpd.GeoDataFrame(pd.concat([gdf0, gdf], ignore_index=True))
             logger.info("Adding new drainage structures to existing ones.")
 
-        self._data = gdf
+        self._data = gdf.reset_index(drop=True)
 
     @hydromt_step
     def create(
@@ -804,7 +801,7 @@ class SfincsDrainageStructures(ModelComponent):
         locations: Union[str, Path, gpd.GeoDataFrame],
         stype: str = "pump",
         discharge: float = 0.0,
-        flow_coef: float = 0.6,
+        flow_coef: float = None,
         width: float = 10.0,
         height: float = 2.0,
         sill_elevation: float = 0.0,
@@ -846,7 +843,8 @@ class SfincsDrainageStructures(ModelComponent):
         discharge : float, optional
             Pump discharge (m3/s), by default 0.0.
         flow_coef : float, optional
-            Flow coefficient for culverts, by default 0.6.
+            Flow (discharge) coefficient of a culvert or gate. By default 0.6 for
+            culverts and 1.0 for gates.
         width : float, optional
             Gate width or culvert width (m), by default 10.0.
         height : float, optional
@@ -992,8 +990,11 @@ class SfincsDrainageStructures(ModelComponent):
                 gdf.at[idx, "direction"] = (
                     "positive" if one_way[idx] else default_direction or "both"
                 )
-                gdf.at[idx, "flow_coef"] = float(flow_coef)
+                if flow_coef is not None:
+                    gdf.at[idx, "flow_coef"] = float(flow_coef)
             elif row_t == 4:
+                if flow_coef is not None:
+                    gdf.at[idx, "flow_coef"] = float(flow_coef)
                 gdf.at[idx, "width"] = float(width)
                 gdf.at[idx, "sill_elevation"] = float(sill_elevation)
                 gdf.at[idx, "mannings_n"] = float(mannings_n)
@@ -1001,7 +1002,8 @@ class SfincsDrainageStructures(ModelComponent):
                 gdf.at[idx, "closing_duration"] = float(closing_duration)
             elif row_t == 5:
                 gdf.at[idx, "direction"] = default_direction or "both"
-                gdf.at[idx, "flow_coef"] = float(flow_coef)
+                if flow_coef is not None:
+                    gdf.at[idx, "flow_coef"] = float(flow_coef)
                 gdf.at[idx, "width"] = float(width)
                 gdf.at[idx, "height"] = float(height)
                 gdf.at[idx, "invert_1"] = float(invert_1)
@@ -1013,15 +1015,16 @@ class SfincsDrainageStructures(ModelComponent):
 
         # Values per structure in the form of the former version
         if "discharge" in lines.columns or par_columns:
-            _apply_legacy_columns(gdf, lines, keep_rules=bool(rules))
+            _apply_legacy_columns(gdf, lines)
 
         # Let any explicit columns in the input gdf override the scalars.
         for col in _DEFAULTS:
             if col in lines.columns:
                 gdf[col] = lines[col].values
-        # ... and its gate rules, unless rules are given as argument (e.g. when
-        # the structures of this component are passed in again after an edit)
-        if "rules" in lines.columns and not rules:
+        # ... and its rules: a row that has a list of rules in the column (also an
+        # empty one) keeps it, e.g. when the structures of this component are
+        # passed in again after an edit. Rows without a value use the argument.
+        if "rules" in lines.columns:
             for idx in range(n):
                 stored = lines["rules"].iloc[idx]
                 if isinstance(stored, str) and stored.strip():
