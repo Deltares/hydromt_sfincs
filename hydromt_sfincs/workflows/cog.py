@@ -1,6 +1,7 @@
 """Cloud-Optimized GeoTIFF (COG) outputs for SFINCS quadtree grids."""
 
 import logging
+import os
 from pathlib import Path
 from typing import List, Optional, Union, TYPE_CHECKING
 
@@ -266,9 +267,21 @@ def create_index_cog(
     filename_topobathy: Union[str, Path],
     nrmax: int = 2000,
     nodata: int = 2147483647,
-):
+    structures=None,
+) -> int:
     """Make a Cloud Optimized GeoTIFF (COG) file with the corresponding indices of the SFINCS
     grid cells to the high-resolution DEM COG.
+
+    With ``structures`` (thin dams, weirs, flood walls) the index is made
+    structure-aware: SFINCS snaps a structure to cell faces, while the real
+    structure cuts through cells, so a flood map that gives every pixel the
+    level of its own cell puts water on the wrong side of the structure. A
+    pixel whose straight link to its own cell centre crosses a structure is
+    handed to the nearest cell centre it can reach without crossing one. The
+    file then has four bands: the index, and per pixel the cells that lie
+    across a structure, which ``FloodMap`` uses so that it does not
+    interpolate across a structure. See
+    :py:func:`hydromt_sfincs.workflows.flood_map.apply_structures_to_index_cog`.
 
     Parameters
     ----------
@@ -284,6 +297,17 @@ def create_index_cog(
     nodata : int, optional
         The nodata value for pixels outside the active grid, by default 2147483647
         (the maximum value of a signed 32-bit integer). The output dtype is uint32.
+    structures : None, "model" or iterable of shapely (Multi)LineString, optional
+        ``None`` (default) writes the plain single-band index. ``"model"`` uses
+        the thin dams and weirs of the model; or pass the structure lines, in the
+        model CRS. Without any structure the plain index is written. The
+        structure step reads the whole index into memory.
+
+    Returns
+    -------
+    int
+        Number of pixels handed to another cell because of a structure (0 without
+        structures).
 
     See also:
     ----------
@@ -390,10 +414,68 @@ def create_index_cog(
                     indexes=1,
                 )
 
-    build_overviews(
-        fn=filename,
-        resample_method="nearest",
-    )
+    lines = _structure_lines(model, structures)
+    if not lines:
+        build_overviews(
+            fn=filename,
+            resample_method="nearest",
+        )
+        return 0
+
+    # Structure-aware index: works in the CRS of the raster
+    from hydromt_sfincs.workflows.flood_map import apply_structures_to_index_cog
+
+    xc, yc = _cell_centres(model)
+    if dem_crs is not None and grid.crs is not None and dem_crs != grid.crs:
+        from shapely.ops import transform as shapely_transform
+
+        to_dem = Transformer.from_crs(grid.crs, dem_crs, always_xy=True)
+        xc, yc = to_dem.transform(xc, yc)
+        lines = [shapely_transform(to_dem.transform, line) for line in lines]
+    filename = Path(filename)
+    tmp_file = filename.with_name(filename.stem + "_structures_tmp" + filename.suffix)
+    try:
+        # writes a COG (with overviews) with the corrected index and the blocked cells
+        n_reassigned = apply_structures_to_index_cog(filename, tmp_file, lines, xc, yc)
+        os.replace(tmp_file, filename)
+    finally:
+        if tmp_file.exists():
+            tmp_file.unlink()
+    return n_reassigned
+
+
+def _structure_lines(model: "SfincsModel", structures) -> list:
+    """Structure lines for :func:`create_index_cog`, in the model CRS."""
+    if structures is None:
+        return []
+    if isinstance(structures, str):
+        if structures != "model":
+            raise ValueError(
+                "structures must be None, 'model' or an iterable of lines, "
+                f"not {structures!r}"
+            )
+        structures = []
+        for name in ("thin_dams", "weirs"):
+            gdf = getattr(model, name).data
+            if gdf is not None and len(gdf) > 0:
+                structures.extend(gdf.geometry.tolist())
+    return [g for g in structures if g is not None and not g.is_empty]
+
+
+def _cell_centres(model: "SfincsModel") -> tuple[np.ndarray, np.ndarray]:
+    """Cell centre coordinates in the model CRS, in the order of the cell indices
+    that ``get_indices_at_points`` returns."""
+    grid = model.grid_component
+    if model.grid_type == "quadtree":
+        xy = grid.data.grid.face_coordinates
+        return xy[:, 0].astype(float), xy[:, 1].astype(float)
+    # regular grid: index = m * nmax + n, cell centres on the rotated grid
+    index = np.arange(grid.mmax * grid.nmax)
+    xg = (index // grid.nmax + 0.5) * grid.dx
+    yg = (index % grid.nmax + 0.5) * grid.dy
+    cosrot = np.cos(np.deg2rad(grid.rotation))
+    sinrot = np.sin(np.deg2rad(grid.rotation))
+    return grid.x0 + xg * cosrot - yg * sinrot, grid.y0 + xg * sinrot + yg * cosrot
 
 
 def build_overviews(

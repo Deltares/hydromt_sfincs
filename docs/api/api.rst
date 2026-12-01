@@ -390,6 +390,8 @@ Flood map downscaling
    workflows.downscaling.remove_disconnected_flooding
    workflows.cog.create_index_cog
    workflows.cog.create_topobathy_cog
+   workflows.flood_map.FloodMap
+   workflows.flood_map.apply_structures_to_index_cog
 
 .. _methods:
 
