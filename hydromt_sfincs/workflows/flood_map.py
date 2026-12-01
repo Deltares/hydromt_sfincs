@@ -25,7 +25,6 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
-import rioxarray  # noqa: F401  (registers the .rio accessor)
 import xarray as xr
 from PIL import Image
 from pyproj import Transformer
@@ -60,6 +59,17 @@ logger = logging.getLogger(__name__)
 
 # Sentinel for "argument not given" where None is a meaningful value
 _KEEP = object()
+
+
+def _rioxarray():
+    """Import rioxarray on first use; this also registers the ``.rio`` accessor.
+
+    Kept out of the module imports so that importing ``hydromt_sfincs.workflows``
+    does not need it, as in :mod:`hydromt_sfincs.workflows.downscaling`.
+    """
+    import rioxarray
+
+    return rioxarray
 
 
 def _require_matplotlib() -> None:
@@ -147,6 +157,7 @@ class FloodMap:
         self.area = None
         # "slope" method options, see set_slope_options()
         self.volume_mode = "pixels"
+        _rioxarray()  # the methods use the .rio accessor
         self.slope_zmin = None
         self.slope_max_residual_ratio = None
         self.slope_max_residual_relief = 10.0
@@ -246,9 +257,9 @@ class FloodMap:
             Path to the GeoTIFF file.
         """
         self.ds = xr.Dataset()
-        self.ds[self.data_array_name] = rioxarray.open_rasterio(
-            tiffile, masked=True
-        ).squeeze()
+        self.ds[self.data_array_name] = (
+            _rioxarray().open_rasterio(tiffile, masked=True).squeeze()
+        )
 
     def set_cell_layout(self, n: np.ndarray, m: np.ndarray) -> None:
         """Set the row/column position of every cell, for 2-D map output.
@@ -1199,6 +1210,7 @@ class FloodMap:
         if max_pixel_size > 0.0:
             overview_level = get_appropriate_overview_level(self.zb, max_pixel_size)
 
+        rioxarray = _rioxarray()
         if overview_level is None:
             zb = rioxarray.open_rasterio(self.zb)
         else:
@@ -1800,6 +1812,7 @@ def get_rgb_data_array(
         attrs=da.attrs,
     )
 
+    _rioxarray()  # for the .rio accessor
     rgb_da.rio.write_crs(da.rio.crs, inplace=True)
 
     return rgb_da
