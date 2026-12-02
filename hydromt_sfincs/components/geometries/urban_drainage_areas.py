@@ -343,13 +343,15 @@ class SfincsUrbanDrainageAreas(ModelComponent):
                         f"Zone {row['name']!r}: injection_well needs 'maximum_capacity'"
                     )
 
-        # Clip to model region.
+        # Keep the zones that overlap the model region. A zone is an area: it
+        # may reach beyond the active cells (over land that was cut from the
+        # grid, or past the edge), SFINCS uses the cells that are inside it.
         region = self.model.region
         if region is not None and not region.empty:
-            within = gdf.within(region.union_all())
+            within = gdf.intersects(region.union_all())
             if within.any() == False:  # noqa: E712
                 raise ValueError(
-                    "None of the urban drainage areas fall within the model domain."
+                    "None of the urban drainage areas overlap the model domain."
                 )
             if not within.all():
                 logger.info(

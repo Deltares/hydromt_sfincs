@@ -272,3 +272,19 @@ def test_urban_drainage_areas_create(model_config, zones_gdf):
 
     with pytest.raises(ValueError, match="'type' column"):
         comp.create(source.drop(columns=["type"]), merge=False)
+
+
+def test_urban_drainage_areas_may_reach_beyond_the_domain(model_config, zones_gdf):
+    """A zone that crosses the edge of the grid is kept, one outside it is not."""
+    minx, miny, maxx, maxy = model_config.region.total_bounds
+    size = (maxx - minx) / 10.0
+    crossing = zones_gdf.iloc[[0]].copy()
+    crossing.geometry = [_square(minx - size / 2, miny + 2 * size, size)]
+    outside = zones_gdf.iloc[[1]].copy()
+    outside.geometry = [_square(minx - 3 * size, miny, size)]
+
+    comp = model_config.urban_drainage_areas
+    comp.set(gpd.pd.concat([crossing, outside], ignore_index=True), merge=False)
+    assert list(comp.data["name"]) == ["downtown"]
+    with pytest.raises(ValueError, match="overlap the model domain"):
+        comp.set(outside, merge=False)
