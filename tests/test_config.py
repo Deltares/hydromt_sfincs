@@ -882,3 +882,34 @@ def test_config_manning_land_sea_io(tmp_path):
     assert data1.manning_land == 0.04
     assert data1.manning_sea == 0.02
     assert data1.rgh_lev_land == 0.0
+
+
+@pytest.mark.parametrize("sfincs_version, kept", [("2.5.1", True), ("2.5.0", False)])
+def test_config_read_keywords_added_in_2_5_1(tmp_path, caplog, sfincs_version, kept):
+    # cbrt, wiggle_detect, wiggle_facmin and advection_bank_correction are read by
+    # SFINCS from v2.5.1 onwards
+    values = {
+        "cbrt": "fast",
+        "wiggle_detect": 0,
+        "wiggle_facmin": 0.2,
+        "advection_bank_correction": 1,
+    }
+    inpfile = tmp_path / "sfincs.inp"
+    inpfile.write_text(
+        f"sfincs_version       = {sfincs_version}\n"
+        + "".join(f"{key} = {value}\n" for key, value in values.items())
+    )
+
+    with caplog.at_level(logging.WARNING):
+        data = SfincsConfigVariables.read(inpfile)
+
+    defaults = SfincsConfigVariables()
+    for key, value in values.items():
+        expected = value if kept else getattr(defaults, key)
+        assert getattr(data, key) == expected
+        assert (f"'{key}' is not supported" in caplog.text) is not kept
+
+    output = tmp_path / "written.inp"
+    data.write(output, explicit_only=True)
+    written = {line.split()[0] for line in output.read_text().splitlines()}
+    assert set(values).issubset(written) is kept

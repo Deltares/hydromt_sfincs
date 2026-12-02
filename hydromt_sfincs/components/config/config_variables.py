@@ -374,6 +374,13 @@ class SfincsConfigVariables(BaseSettings):
         le=1,
         description="Option to turn on the advection mask (1: on, 0: off)",
     )
+    advection_bank_correction: int = Field(
+        0,
+        ge=0,
+        le=1,
+        description="Weight the partner faces in the advection stencil with their depth/flux ratio, only with advection_scheme = 'upw1' (1: on, 0: off)",
+        json_schema_extra={"min_version": "2.5.1"},
+    )
     coriolis: int = Field(
         1,
         ge=0,
@@ -406,6 +413,11 @@ class SfincsConfigVariables(BaseSettings):
         le=1,
         description="2D friction component in the momentum equation (1: on, 0: off)",
     )
+    cbrt: str = Field(
+        "exact",
+        description="Cube root of the water depth in the friction term ('exact' or 'fast'; 'fast' is an approximation that is at most 0.13 % too high)",
+        json_schema_extra={"min_version": "2.5.1"},
+    )
     uvlim: float = Field(
         10.0,
         description="Velocity limiter (m/s)",
@@ -431,6 +443,20 @@ class SfincsConfigVariables(BaseSettings):
         0.1,
         ge=0.0,
         description="Wiggle suppression minimum depth threshold (m)",
+    )
+    wiggle_detect: int = Field(
+        1,
+        ge=0,
+        le=1,
+        description="Wiggle suppression method (1: original limiter, 0: under-relaxation with the wet-area fraction of the cells)",
+        json_schema_extra={"min_version": "2.5.1"},
+    )
+    wiggle_facmin: float = Field(
+        0.1,
+        ge=0.0,
+        le=1.0,
+        description="Lower bound of the under-relaxation factor of the wiggle suppression, only with wiggle_detect = 0 (-)",
+        json_schema_extra={"min_version": "2.5.1"},
     )
     slopelim: float = Field(
         9999.9,

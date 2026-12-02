@@ -13,6 +13,7 @@ Unreleased
 
 Added
 -----
+- ``SfincsInputVariables``: the ``sfincs.inp`` keywords added in SFINCS v2.5.1: ``cbrt`` (cube root in the friction term, ``'exact'`` or ``'fast'``), ``wiggle_detect`` and ``wiggle_facmin`` (method of the wiggle suppression and lower bound of its under-relaxation factor) and ``advection_bank_correction``. The defaults are those of SFINCS.
 
 Changed
 -------
