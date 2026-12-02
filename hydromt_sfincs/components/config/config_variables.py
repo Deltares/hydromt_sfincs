@@ -1382,6 +1382,14 @@ class SfincsConfigVariables(BaseSettings):
         description="SnapWave depth file",
         json_schema_extra={"condition": "snapwave == 1"},
     )
+    snapwave_fwfile: str | None = Field(
+        None,
+        description=(
+            "SnapWave spatially varying bottom friction file (quadtree netcdf with "
+            "snapwave_fw and snapwave_fwig)"
+        ),
+        json_schema_extra={"condition": "snapwave == 1", "min_version": "2.5.1"},
+    )
     snapwave_ncfile: str | None = Field(
         None,
         description="SnapWave netcdf grid file",

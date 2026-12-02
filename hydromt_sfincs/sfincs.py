@@ -50,6 +50,7 @@ from hydromt_sfincs.components.quadtree import (
     SfincsQuadtreeStorageVolume,
     SfincsQuadtreeSubgridTable,
     SnapWaveQuadtreeMask,
+    SnapWaveQuadtreeRoughness,
 )
 
 # Boundary conditions / forcing components
@@ -121,6 +122,7 @@ class SfincsModel(Model):
         "quadtree_initial_conditions": SfincsQuadtreeInitialConditions,
         "quadtree_subgrid": SfincsQuadtreeSubgridTable,
         "quadtree_snapwave_mask": SnapWaveQuadtreeMask,
+        "quadtree_snapwave_roughness": SnapWaveQuadtreeRoughness,
     }
     _GEOMETRY_COMPONENTS = {
         "observation_points": SfincsObservationPoints,
@@ -1062,6 +1064,11 @@ class SfincsModel(Model):
     def quadtree_snapwave_mask(self) -> SnapWaveQuadtreeMask:
         """Instance of :py:class:`~hydromt_sfincs.components.quadtree.snapwave_quadtree_mask.SnapWaveQuadtreeMask`."""
         return self.components["quadtree_snapwave_mask"]
+
+    @property
+    def quadtree_snapwave_roughness(self) -> SnapWaveQuadtreeRoughness:
+        """Instance of :py:class:`~hydromt_sfincs.components.quadtree.snapwave_quadtree_roughness.SnapWaveQuadtreeRoughness`."""
+        return self.components["quadtree_snapwave_roughness"]
 
     @property
     def observation_points(self) -> SfincsObservationPoints:

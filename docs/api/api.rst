@@ -247,6 +247,12 @@ managed separately by its subgrid component.
    components.quadtree.SnapWaveQuadtreeMask.create_active
    components.quadtree.SnapWaveQuadtreeMask.create_boundary
 
+   components.quadtree.SnapWaveQuadtreeRoughness
+   components.quadtree.SnapWaveQuadtreeRoughness.data
+   components.quadtree.SnapWaveQuadtreeRoughness.read
+   components.quadtree.SnapWaveQuadtreeRoughness.write
+   components.quadtree.SnapWaveQuadtreeRoughness.create
+
 Geometries
 -----------
 
