@@ -458,6 +458,31 @@ class SfincsConfigVariables(BaseSettings):
         description="Lower bound of the under-relaxation factor of the wiggle suppression, only with wiggle_detect = 0 (-)",
         json_schema_extra={"min_version": "2.5.1"},
     )
+    slope_driven_flow: int = Field(
+        0,
+        ge=0,
+        le=1,
+        description="Treat a thin sheet of water that runs down a slope as flow driven by the bed slope; subgrid only, needs the bed slopes z_dzbdx and z_dzbdy in the subgrid file (1: on, 0: off)",
+        json_schema_extra={"min_version": "2.5.1"},
+    )
+    slope_driven_ratio0: float = Field(
+        1.0,
+        ge=0.0,
+        description="Ratio of the bed drop over one cell to the water depth over the wet part of the upwind cell at which a face is half slope-driven (-)",
+        json_schema_extra={
+            "min_version": "2.5.1",
+            "condition": "slope_driven_flow == 1",
+        },
+    )
+    slope_driven_hmin: float = Field(
+        0.01,
+        ge=0.0,
+        description="Lower bound of the wet depth in the slope ratio and of the friction depth at a slope-driven face (m)",
+        json_schema_extra={
+            "min_version": "2.5.1",
+            "condition": "slope_driven_flow == 1",
+        },
+    )
     slopelim: float = Field(
         9999.9,
         ge=0.0,
@@ -555,6 +580,13 @@ class SfincsConfigVariables(BaseSettings):
         ge=0.0,
         description="Water level boundary timeseries filtering period (seconds)",
         json_schema_extra={"always": False},
+    )
+    bziwaves: int = Field(
+        1,
+        ge=0,
+        le=1,
+        description="Apply the incoming-wave signal at the water level boundaries when it is present in the input (bzifile, or zi in netbndbzsbzifile) (1: on, 0: off)",
+        json_schema_extra={"min_version": "2.5.1"},
     )
     use_bcafile: int = Field(
         1,
@@ -1028,32 +1060,88 @@ class SfincsConfigVariables(BaseSettings):
     # ================================================================
     # Non-hydrostatic
     # ================================================================
-    nonh: int = Field(
+    nonhydrostatic: int = Field(
         0,
         ge=0,
         le=1,
         description="Enable non-hydrostatic mode (1: on, 0: off)",
-        json_schema_extra={"min_version": "2.2.0"},
+        json_schema_extra={"min_version": "2.2.0", "legacy_alias": [("nonh", "2.5.0")]},
     )
-    nh_fnudge: float = Field(
-        0.9,
-        description="Non-hydrostatic nudge factor (-)",
-        json_schema_extra={"min_version": "2.2.0", "condition": "nonh == 1"},
+    nonh_fnudge: float = Field(
+        1.0,
+        description="Fraction of the non-hydrostatic correction that is applied to fluxes and velocities (-)",
+        json_schema_extra={
+            "min_version": "2.2.0",
+            "condition": "nonhydrostatic == 1",
+            "legacy_alias": [("nh_fnudge", "2.5.0")],
+        },
     )
-    nh_tstop: float = Field(
+    nonh_tstop: float = Field(
         -999.0,
         description="Non-hydrostatic stop time (seconds)",
-        json_schema_extra={"min_version": "2.2.0", "condition": "nonh == 1"},
+        json_schema_extra={
+            "min_version": "2.2.0",
+            "condition": "nonhydrostatic == 1",
+            "legacy_alias": [("nh_tstop", "2.5.0")],
+        },
     )
-    nh_tol: float = Field(
-        0.001,
-        description="Non-hydrostatic tolerance (-)",
-        json_schema_extra={"min_version": "2.2.0", "condition": "nonh == 1"},
+    nonh_tol: float = Field(
+        0.01,
+        description="Relative tolerance of the non-hydrostatic solver (-)",
+        json_schema_extra={
+            "min_version": "2.2.0",
+            "condition": "nonhydrostatic == 1",
+            "legacy_alias": [("nh_tol", "2.5.0")],
+        },
     )
-    nh_itermax: int = Field(
+    nonh_itermax: int = Field(
         100,
         description="Non-hydrostatic maximum iterations (-)",
-        json_schema_extra={"min_version": "2.2.0", "condition": "nonh == 1"},
+        json_schema_extra={
+            "min_version": "2.2.0",
+            "condition": "nonhydrostatic == 1",
+            "legacy_alias": [("nh_itermax", "2.5.0")],
+        },
+    )
+    nonh_filter: float = Field(
+        0.5,
+        ge=0.0,
+        description="Weight of the spatial filter on the non-hydrostatic pressure, 0 is off (-)",
+        json_schema_extra={"min_version": "2.5.1", "condition": "nonhydrostatic == 1"},
+    )
+    nonh_brfr: float = Field(
+        0.5,
+        ge=0.0,
+        description="Froude number above which a wave is treated as breaking and the non-hydrostatic pressure is switched off, 0 is no breaking (-)",
+        json_schema_extra={"min_version": "2.5.1", "condition": "nonhydrostatic == 1"},
+    )
+    nonh_treform: float = Field(
+        1.0,
+        ge=0.0,
+        description="Time scale over which the non-hydrostatic pressure comes back after breaking, 0 is at once (seconds)",
+        json_schema_extra={"min_version": "2.5.1", "condition": "nonhydrostatic == 1"},
+    )
+    nonh_pade_beta: float = Field(
+        0.04,
+        description="Coefficient beta of the Pade-type dispersion correction (-)",
+        json_schema_extra={"min_version": "2.5.1", "condition": "nonhydrostatic == 1"},
+    )
+    nonh_movingbed: int = Field(
+        0,
+        ge=0,
+        le=1,
+        description="Add the rate of change of the bed level of a moving bed to the bottom boundary condition of the non-hydrostatic solver (1: on, 0: off)",
+        json_schema_extra={"min_version": "2.5.1", "condition": "nonhydrostatic == 1"},
+    )
+
+    # ================================================================
+    # Moving bed
+    # ================================================================
+    movingbed_filter: float = Field(
+        0.8,
+        ge=0.0,
+        description="Depth filter of a bed level change that is passed in during the run: standard deviation of the Gaussian filter as a factor on the water depth, 0 is no filter (-)",
+        json_schema_extra={"min_version": "2.5.1"},
     )
 
     # ================================================================

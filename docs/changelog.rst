@@ -13,10 +13,11 @@ Unreleased
 
 Added
 -----
-- ``SfincsInputVariables``: the ``sfincs.inp`` keywords added in SFINCS v2.5.1: ``cbrt`` (cube root in the friction term, ``'exact'`` or ``'fast'``), ``wiggle_detect`` and ``wiggle_facmin`` (method of the wiggle suppression and lower bound of its under-relaxation factor) and ``advection_bank_correction``. The defaults are those of SFINCS.
+- ``SfincsConfigVariables``: the ``sfincs.inp`` keywords that SFINCS reads from v2.5.1 onwards: ``cbrt``, ``wiggle_detect``, ``wiggle_facmin`` and ``advection_bank_correction`` (in SFINCS main), and ``bziwaves``, ``movingbed_filter``, ``slope_driven_flow``, ``slope_driven_ratio0``, ``slope_driven_hmin``, ``nonh_filter``, ``nonh_brfr``, ``nonh_treform``, ``nonh_pade_beta`` and ``nonh_movingbed`` (in open SFINCS pull requests). The defaults are those of SFINCS. For a model with an older ``sfincs_version`` they are dropped with a warning.
 
 Changed
 -------
+- ``SfincsConfigVariables``: the non-hydrostatic keywords follow the new names of SFINCS v2.5.1: ``nonh`` is now ``nonhydrostatic``, and ``nh_fnudge``, ``nh_tstop``, ``nh_tol`` and ``nh_itermax`` are now ``nonh_fnudge``, ``nonh_tstop``, ``nonh_tol`` and ``nonh_itermax``. The old names are still read, and written for a model with ``sfincs_version`` 2.5.0 or older. The defaults of ``nonh_fnudge`` (1.0, was 0.9) and ``nonh_tol`` (0.01, was 0.001) follow SFINCS v2.5.1.
 
 Fixed
 -----

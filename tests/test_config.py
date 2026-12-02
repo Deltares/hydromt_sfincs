@@ -886,17 +886,27 @@ def test_config_manning_land_sea_io(tmp_path):
 
 @pytest.mark.parametrize("sfincs_version, kept", [("2.5.1", True), ("2.5.0", False)])
 def test_config_read_keywords_added_in_2_5_1(tmp_path, caplog, sfincs_version, kept):
-    # cbrt, wiggle_detect, wiggle_facmin and advection_bank_correction are read by
-    # SFINCS from v2.5.1 onwards
+    # keywords that SFINCS reads from v2.5.1 onwards
     values = {
         "cbrt": "fast",
         "wiggle_detect": 0,
         "wiggle_facmin": 0.2,
         "advection_bank_correction": 1,
+        "bziwaves": 0,
+        "movingbed_filter": 0.5,
+        "slope_driven_flow": 1,
+        "slope_driven_ratio0": 2.0,
+        "slope_driven_hmin": 0.02,
+        "nonh_filter": 0.3,
+        "nonh_brfr": 0.4,
+        "nonh_treform": 2.0,
+        "nonh_pade_beta": 0.05,
+        "nonh_movingbed": 1,
     }
     inpfile = tmp_path / "sfincs.inp"
     inpfile.write_text(
         f"sfincs_version       = {sfincs_version}\n"
+        "nonhydrostatic       = 1\n"
         + "".join(f"{key} = {value}\n" for key, value in values.items())
     )
 
@@ -913,3 +923,53 @@ def test_config_read_keywords_added_in_2_5_1(tmp_path, caplog, sfincs_version, k
     data.write(output, explicit_only=True)
     written = {line.split()[0] for line in output.read_text().splitlines()}
     assert set(values).issubset(written) is kept
+
+
+@pytest.mark.parametrize(
+    "sfincs_version, written_names",
+    [
+        ("2.5.0", {"nonh", "nh_fnudge", "nh_tstop", "nh_tol", "nh_itermax"}),
+        (
+            "2.5.1",
+            {"nonhydrostatic", "nonh_fnudge", "nonh_tstop", "nonh_tol", "nonh_itermax"},
+        ),
+    ],
+)
+def test_config_read_migrates_nonhydrostatic_keywords(
+    tmp_path, sfincs_version, written_names
+):
+    # SFINCS v2.5.1 reads the non-hydrostatic keywords under new names
+    inpfile = tmp_path / "sfincs.inp"
+    inpfile.write_text(
+        f"sfincs_version       = {sfincs_version}\n"
+        "nonh                 = 1\n"
+        "nh_fnudge            = 0.8\n"
+        "nh_tstop             = 3600.0\n"
+        "nh_tol               = 0.005\n"
+        "nh_itermax           = 50\n"
+    )
+
+    data = SfincsConfigVariables.read(inpfile)
+
+    assert data.nonhydrostatic == 1
+    assert data.nonh_fnudge == 0.8
+    assert data.nonh_tstop == 3600.0
+    assert data.nonh_tol == 0.005
+    assert data.nonh_itermax == 50
+
+    output = tmp_path / "written.inp"
+    data.write(output, explicit_only=True)
+    written = {line.split()[0] for line in output.read_text().splitlines()}
+    old_and_new = {
+        "nonh",
+        "nh_fnudge",
+        "nh_tstop",
+        "nh_tol",
+        "nh_itermax",
+        "nonhydrostatic",
+        "nonh_fnudge",
+        "nonh_tstop",
+        "nonh_tol",
+        "nonh_itermax",
+    }
+    assert written & old_and_new == written_names
