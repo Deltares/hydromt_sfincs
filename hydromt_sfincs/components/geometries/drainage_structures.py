@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import tomli_w
 import tomllib
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 
 from hydromt import hydromt_step
 from hydromt.model.components import ModelComponent
@@ -774,16 +774,32 @@ class SfincsDrainageStructures(ModelComponent):
                 f"Drainage structures CRS {gdf.crs} does not match model CRS {self.model.crs}."
             )
 
-        # Clip geometries outside of model region:
-        within = gdf.within(self.model.region.union_all())
+        # Drop the structures outside of the model region. A structure links
+        # the cells at its two ends: these must be in the model. The line
+        # between them may cross cells that are not (a culvert under land that
+        # was cut from the grid).
+        region = self.model.region.union_all()
+        ends = [
+            gpd.GeoSeries(
+                [Point(line.coords[i]) for line in gdf.geometry],
+                index=gdf.index,
+                crs=gdf.crs,
+            )
+            for i in (0, -1)
+        ]
+        within = ends[0].within(region) & ends[1].within(region)
 
         if within.any() == True:
             if within.all() == False:
+                removed = gdf[~within]
                 gdf = gdf[within]
-                gdf_name = gdf.name[~within]
                 logger.info(
                     "Some of the drainage structures fall out of model domain. Removing structures: "
-                    + str(gdf_name.values)
+                    + str(
+                        removed.name.values
+                        if "name" in removed
+                        else removed.index.values
+                    )
                 )
         else:
             raise ValueError("None of drainage structures fall within model domain.")

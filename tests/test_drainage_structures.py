@@ -534,3 +534,19 @@ def test_create_rules_column_overrides_argument(model_config):
     comp.create(comp.data.copy(), stype="gate", rules=arg, merge=False)
     assert comp.data.at[0, "rules"] == own
     assert comp.data.at[2, "rules"] == []
+
+
+def test_set_keeps_structures_with_both_ends_in_the_model(model_config):
+    """The ends of a structure are cells of the model; the line between them is
+    not checked, so that it may cross cells that were cut from the grid."""
+    comp = model_config.drainage_structures
+    minx, miny, maxx, maxy = model_config.region.total_bounds
+    inside_1 = (minx + 0.3 * (maxx - minx), miny + 0.5 * (maxy - miny))
+    inside_2 = (minx + 0.6 * (maxx - minx), miny + 0.5 * (maxy - miny))
+    outside = (minx - 1000.0, miny - 1000.0)
+    gdf = _lines((inside_1, inside_2), (inside_1, outside), (outside, outside))
+    gdf["name"] = ["in", "half", "out"]
+    comp.set(gdf, merge=False)
+    assert list(comp.data["name"]) == ["in"]
+    with pytest.raises(ValueError, match="None of drainage structures"):
+        comp.set(gdf.iloc[1:], merge=False)
