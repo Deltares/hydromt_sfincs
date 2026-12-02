@@ -13,6 +13,7 @@ Unreleased
 
 Added
 -----
+- ``SfincsUrbanDrainageAreas`` (``model.urban_drainage_areas``): urban drainage zones of SFINCS v2026.02 (``urbfile``). Each zone is a polygon of type ``piped_drainage`` or ``injection_well`` with its settings (outfall, design precipitation or maximum outfall rate, injection rate, ...). Read and written as a TOML ``sfincs.urb`` file with the zone polygons in ``.pol`` files; ``create`` builds the zones from a polygon dataset. Adds ``tomli_w`` as a dependency for writing TOML.
 
 Changed
 -------
