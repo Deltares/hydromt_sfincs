@@ -472,7 +472,10 @@ class SfincsConfigVariables(BaseSettings):
     )
     rgh_lev_land: float | None = Field(
         None,
-        description="Elevation level to distinguish land and sea roughness (m)",
+        description=(
+            "Elevation level above which land roughness (manning_land) and the SnapWave "
+            "friction ratios apply (m); SFINCS default 0.0"
+        ),
     )
 
     # ================================================================
@@ -832,22 +835,34 @@ class SfincsConfigVariables(BaseSettings):
     )
     snapwave_fw: float = Field(
         0.01,
-        description="SnapWave bottom friction factor incident waves (-)",
+        description=(
+            "SnapWave bottom friction factor incident waves (-), uniform; not used when "
+            "snapwave_fwfile is given"
+        ),
         json_schema_extra={"condition": "snapwave == 1"},
     )
     snapwave_fwig: float = Field(
         0.015,
-        description="SnapWave bottom friction factor IG waves (-)",
+        description=(
+            "SnapWave bottom friction factor IG waves (-), uniform; not used when "
+            "snapwave_fwfile is given"
+        ),
         json_schema_extra={"condition": "snapwave == 1"},
     )
     snapwave_fw_ratio: float = Field(
         1.0,
-        description="SnapWave ratio of land to sea friction factor incident waves (-)",
+        description=(
+            "SnapWave multiplication factor for snapwave_fw above rgh_lev_land (-); not "
+            "used when snapwave_fwfile is given"
+        ),
         json_schema_extra={"condition": "snapwave == 1"},
     )
     snapwave_fwig_ratio: float = Field(
         1.0,
-        description="SnapWave ratio of land to sea friction factor IG waves (-)",
+        description=(
+            "SnapWave multiplication factor for snapwave_fwig above rgh_lev_land (-); not "
+            "used when snapwave_fwfile is given"
+        ),
         json_schema_extra={"condition": "snapwave == 1"},
     )
     snapwave_dt: float = Field(
@@ -1386,7 +1401,8 @@ class SfincsConfigVariables(BaseSettings):
         None,
         description=(
             "SnapWave spatially varying bottom friction file (quadtree netcdf with "
-            "snapwave_fw and snapwave_fwig)"
+            "snapwave_fw, and snapwave_fwig when snapwave_igwaves = 1); replaces "
+            "snapwave_fw(ig) and their ratios"
         ),
         json_schema_extra={"condition": "snapwave == 1", "min_version": "2.5.1"},
     )
