@@ -13,6 +13,7 @@ Unreleased
 
 Added
 -----
+- New component ``quadtree_snapwave_roughness`` (``SnapWaveQuadtreeRoughness``) to create spatially varying SnapWave bottom friction factors ``snapwave_fw`` and ``snapwave_fwig`` on quadtree grids, written to the new ``snapwave_fwfile`` (requires SFINCS >= 2.5.1). (#458)
 
 Changed
 -------
