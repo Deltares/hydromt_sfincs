@@ -109,6 +109,8 @@ Geometries create methods
      - This component adds line element structures to the model (weirfile).
    * - :py:meth:`drainage_structures.create <hydromt_sfincs.components.geometries.SfincsDrainageStructures.create>`
      - This component adds drainage structures (pump, simple or detailed culvert, check valve, gate with control rules) to the model (drnfile).
+   * - :py:meth:`dike_breaches.create <hydromt_sfincs.components.geometries.SfincsDikeBreaches.create>`
+     - This component adds dike breaches, which deepen and then widen from a given time, to the model (dkbfile).
 
 Forcing create methods
 ----------------------

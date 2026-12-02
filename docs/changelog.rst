@@ -14,6 +14,7 @@ Unreleased
 Added
 -----
 - ``SfincsDrainageStructures`` reads and writes the TOML drainage structures file of SFINCS v2026.02 (``[[src_structure]]`` entries): pumps, simple and detailed culverts with a flow ``direction``, gates with ordered open/close/hold ``rules`` and opening and closing durations, and separate observation points (``obs_1``, ``obs_2``). The legacy fixed-column ``.drn`` file is still read. Adds ``tomli-w`` as a dependency for writing TOML.
+- ``SfincsDikeBreaches`` (``model.dike_breaches``): dike breaches that deepen and then widen in time (Verheij & Van der Knaap, 2003), a prototype in SFINCS v2026.02. ``create`` takes the breach lines with ``z_crest``, ``z_min``, ``B0``, ``t0``, the start ``t_breach`` (seconds since ``tref`` or a date and time), ``dike_core``, ``submergence_ratio``, observation points and ``rules``; the breaches are written as ``[[src_structure]]`` entries with ``type = "dike_breach"`` to the TOML file ``sfincs.dkb`` (``dkbfile``).
 
 Changed
 -------
