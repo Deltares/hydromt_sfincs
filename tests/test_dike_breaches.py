@@ -199,9 +199,15 @@ def test_create_checks_the_input(model_config):
     with pytest.raises(ValueError, match="need the columns z_crest"):
         comp.set(line)
     two = {k: [v, v] for k, v in BREACH.items()}
+    one = {k: [v] for k, v in BREACH.items()}
     outside = ((0.0, 0.0), (10.0, 10.0))
     with pytest.raises(ValueError, match="None of the dike breaches"):
         comp.set(_lines(outside, outside, **two))
+    # a breach line that leaves the model is kept
+    crossing = (SRC_1, (0.0, 0.0))
+    comp.set(_lines(crossing, **one))
+    assert comp.nr_lines == 1
+    comp.clear()
     gdf = _lines((SRC_1, SRC_2), outside, name=["in", "out"], **two)
     gdf.index = [7, 8]
     comp.set(gdf)

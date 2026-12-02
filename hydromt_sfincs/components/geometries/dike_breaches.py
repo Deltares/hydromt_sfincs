@@ -300,8 +300,10 @@ class SfincsDikeBreaches(ModelComponent):
                 "Dike breaches need the columns " + ", ".join(missing) + "."
             )
 
-        # Drop the dike breaches outside of the model region
-        within = gdf.within(self.model.region.union_all())
+        # Drop the dike breaches outside of the model region. A breach line
+        # that is partly outside (over cells that were cut from the grid, or
+        # past the edge) is kept: SFINCS uses the cell faces it crosses.
+        within = gdf.intersects(self.model.region.union_all())
         if not within.any():
             raise ValueError("None of the dike breaches fall within the model domain.")
         if not within.all():
