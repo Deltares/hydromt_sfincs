@@ -108,7 +108,7 @@ Geometries create methods
    * - :py:meth:`weirs.create <hydromt_sfincs.components.geometries.SfincsWeirs.create>`
      - This component adds line element structures to the model (weirfile).
    * - :py:meth:`drainage_structures.create <hydromt_sfincs.components.geometries.SfincsDrainageStructures.create>`
-     - This component adds drainage structures (pump, culvert, one-way-valve) to the model (drnfile).
+     - This component adds drainage structures (pump, simple or detailed culvert, check valve, gate with control rules) to the model (drnfile).
 
 Forcing create methods
 ----------------------
