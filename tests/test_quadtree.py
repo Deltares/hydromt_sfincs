@@ -99,6 +99,7 @@ def test_quadtree_component_data_contains_only_owned_layers(quadtree_model_confi
         "quadtree_elevation": ("z",),
         "quadtree_mask": ("mask",),
         "quadtree_snapwave_mask": ("snapwave_mask",),
+        "quadtree_snapwave_roughness": ("snapwave_fw", "snapwave_fwig"),
         "quadtree_roughness": ("manning",),
         "quadtree_storage_volume": ("vol",),
         "quadtree_initial_conditions": ("zs",),

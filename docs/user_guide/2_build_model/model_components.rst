@@ -225,6 +225,8 @@ in separate UGRID NetCDF files.
      - Subgrid table (``sbgfile``).
    * - :py:class:`quadtree_snapwave_mask <hydromt_sfincs.components.quadtree.snapwave_quadtree_mask.SnapWaveQuadtreeMask>`
      - Optional SnapWave mask on the quadtree mesh.
+   * - :py:class:`quadtree_snapwave_roughness <hydromt_sfincs.components.quadtree.snapwave_quadtree_roughness.SnapWaveQuadtreeRoughness>`
+     - Optional spatially varying SnapWave bottom friction for incident and IG waves (``snapwave_fwfile``).
 
 Geometries and structures
 -------------------------
