@@ -17,6 +17,7 @@ dependencies = [
     "hydromt>=1.4.1,<2.0",
     "mapbox_earcut",
     "numba",
+    "numba_celltree>=0.4.2",
     "numpy",
     "pandas<4",
     "pillow",
@@ -67,12 +68,13 @@ examples = [
     "matplotlib",
     "pillow",
 ]
-quadtree = [
+overlays = [
     "datashader",
-    "numba_celltree>=0.4.2",  # xugrid>=0.15 no longer installs this transitively; needed for celltree spatial ops on quadtree meshes
 ]
+# Keep the previous extra name as a compatibility alias.
+quadtree = ["datashader"]
 
-full = ["hydromt_sfincs[test, doc, examples, quadtree]"]
+full = ["hydromt_sfincs[test, doc, examples, overlays]"]
 
 [project.urls]
 Documentation = "https://deltares.github.io/hydromt_sfincs/"
@@ -94,9 +96,6 @@ channels = ["conda-forge"]
 deps_not_in_conda = [
   "autodoc_pydantic",
   "black[jupyter]",
-  "cht_tide",
-  "mapbox_earcut",
-  "pyflwdir", # temporary until pyflwdir v0.5.10 is released on conda-forge
   "sphinx_autosummary_accessors",
   "sphinx_design",
 ]
