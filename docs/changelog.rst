@@ -13,9 +13,13 @@ Unreleased
 
 Added
 -----
+- ``SfincsDrainageStructures`` reads and writes the TOML drainage structures file of SFINCS v2026.02 (``[[src_structure]]`` entries): pumps, simple and detailed culverts with a flow ``direction``, gates with ordered open/close/hold ``rules`` and opening and closing durations, and separate observation points (``obs_1``, ``obs_2``). The legacy fixed-column ``.drn`` file is still read. Adds ``tomli-w`` as a dependency for writing TOML.
 
 Changed
 -------
+- ``SfincsDrainageStructures.data`` now has named columns per parameter (``q``, ``flow_coef``, ``direction``, ``width``, ``height``, ``sill_elevation``, ``mannings_n``, ``invert_1``, ``invert_2``, ``submergence_ratio``, ``opening_duration``, ``closing_duration``, ``rules``, ``obs_*``) instead of ``par1`` .. ``par6``. The legacy check valve (type 3) becomes a simple culvert with ``direction="positive"``.
+- ``SfincsDrainageStructures.create`` takes the new parameter names ``flow_coef``, ``mannings_n``, ``opening_duration`` / ``closing_duration`` and ``rules``, plus ``height``, ``invert_1``, ``invert_2`` and ``submergence_ratio`` for detailed culverts. The former names (``alpha``, ``manning_n``, ``closing_time``, ``zmin`` / ``zmax``) and the former input columns ``par1`` .. ``par6`` are still accepted with a ``DeprecationWarning``; a ``discharge`` column and a ``type`` column with the check valve (3) keep working. ``stype="culvert"`` is now the detailed culvert of SFINCS v2026.02 and ``"culvert_simple"`` the former lumped culvert; ``"culvert"`` together with input of the former form is still read as the simple culvert, with a warning. The default gate ``width`` is now 10 m.
+- ``SfincsDrainageStructures.write`` chooses the file format: the legacy fixed-column ``sfincs.drn`` when it can hold the structures without loss (pumps and simple culverts without names, rules or separate observation points), so existing models are written as before; otherwise the TOML file ``sfincs.toml.drn``, with ``drnfile`` pointing at it, which needs SFINCS v2026.02 or later. See ``SfincsDrainageStructures.needs_toml``.
 
 Fixed
 -----
