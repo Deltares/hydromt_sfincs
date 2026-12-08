@@ -26,6 +26,7 @@ dependencies = [
     "rasterio",
     "scipy",
     "shapely",
+    "tomli-w",
     "xarray",
     "xugrid>=0.15.1, <1.0",
 ]

@@ -253,6 +253,9 @@ observation points to monitor water levels at specific locations or weirs to rep
    * - :py:class:`drainage_structures <hydromt_sfincs.components.geometries.drainage_structures.SfincsDrainageStructures>`
      - Drainage infrastructure.
      - ``drnfile``
+   * - :py:class:`urban_drainage_areas <hydromt_sfincs.components.geometries.urban_drainage_areas.SfincsUrbanDrainageAreas>`
+     - Urban drainage zones (piped drainage, injection wells).
+     - ``urbfile``
 
 Forcing components
 ------------------
