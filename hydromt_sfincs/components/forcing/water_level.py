@@ -466,7 +466,7 @@ class SfincsWaterLevel(SfincsBoundaryBase):
                 geom=region,
                 buffer=buffer,
                 variables=["waterlevel"],
-                time_range=(tstart, tstop),
+                time_range={"start": tstart, "end": tstop, "inclusive": True},
             )
             df_ts = da.transpose(..., da.vector.index_dim).to_pandas()
             gdf_locs = da.vector.to_gdf()
@@ -475,7 +475,7 @@ class SfincsWaterLevel(SfincsBoundaryBase):
         elif timeseries is not None:
             df_ts = self.data_catalog.get_dataframe(
                 timeseries,
-                time_range=(tstart, tstop),
+                time_range={"start": tstart, "end": tstop, "inclusive": True},
                 source_kwargs={
                     "driver": {
                         "name": "pandas",

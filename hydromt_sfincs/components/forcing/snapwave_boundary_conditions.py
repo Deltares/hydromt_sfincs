@@ -438,7 +438,7 @@ class SnapWaveBoundaryConditions(SfincsBoundaryBase):
                 geom=region,
                 buffer=buffer,
                 variables=self._default_varname,
-                time_range=(tstart, tstop),
+                time_range={"start": tstart, "end": tstop, "inclusive": True},
             )
             self.set(geodataset=ds, merge=False, drop_duplicates=False)
             self.model.config.set("netsnapwavefile", "snapwave.nc")
@@ -487,7 +487,7 @@ class SnapWaveBoundaryConditions(SfincsBoundaryBase):
             for ts, varname in zip(timeseries, self._default_varname):
                 df_ts = self.data_catalog.get_dataframe(
                     ts,
-                    time_range=(tstart, tstop),
+                    time_range={"start": tstart, "end": tstop, "inclusive": True},
                     source_kwargs={
                         "driver": {
                             "name": "pandas",
@@ -555,12 +555,13 @@ class SnapWaveBoundaryConditions(SfincsBoundaryBase):
                 "No snapwave boundary cells found in snapwave_mask! Make sure to create the snapwave_mask in the quadtree grid before running this step."
             )
 
+        tstart, tstop = self.model.get_model_time()
         # get data for model domain and config time range
         ds = self.data_catalog.get_rasterdataset(
             data,
             bbox=self.model.bbox,
             buffer=5,
-            time_range=self.model.get_model_time(),
+            time_range={"start": tstart, "end": tstop, "inclusive": True},
             variables=self._default_varname,
         )
 
