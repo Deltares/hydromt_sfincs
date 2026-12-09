@@ -145,3 +145,26 @@ def test_fit_above_zmax_unchanged_where_cap_does_not_apply():
     np.testing.assert_allclose(navg, 0.02, rtol=1e-12)
     assert nrep[-1] < navg
     assert ffit > 0.0
+
+
+def test_fit_above_zmax_with_flux_cap_at_zfit():
+    """Deep, rough side next to a smooth bank with one low pixel (the face bed): the
+    cap on the depth applies in the top level, the cap on the flux only at zfit. The
+    fitted roughness is then navg itself; ffit must stay finite and positive, so that
+    the roughness above zmax goes smoothly from nrep_top to navg."""
+    z = np.full((20, 20), 0.5)
+    z[:10, :] = -0.55
+    z[10, 0] = 0.0
+    rgh = np.full((20, 20), 0.01)
+    rgh[:10, :] = 0.10
+    zmin, zmax, havg, nrep, pwet, ffit, navg, zz = subgrid_q_table(
+        z.ravel(), rgh.ravel(), NLEV, HUTHRESH, -99999.0, -99999.0, "mean"
+    )
+    assert nrep[-1] > navg
+    assert 0.0 < ffit < 100.0
+
+
+def test_unknown_weight_option_raises():
+    elev, rgh = _sliver_box()
+    with pytest.raises(ValueError):
+        subgrid_q_table(elev, rgh, NLEV, HUTHRESH, -99999.0, -99999.0, "all")

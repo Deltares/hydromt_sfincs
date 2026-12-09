@@ -127,6 +127,13 @@ def subgrid_q_table(
     ffit : float, fitting coefficient [-]
     zz   : np.ndarray (nlevels) elevation of vertical levels [m]
     """
+    if (
+        weight_option != "min"
+        and weight_option != "min-mean"
+        and weight_option != "mean"
+    ):
+        raise ValueError("weight_option must be 'min', 'min-mean' or 'mean'")
+
     # Initialize output arrays
     havg = np.zeros(nlevels)
     nrep = np.zeros(nlevels)
@@ -301,6 +308,11 @@ def subgrid_q_table(
         # gnavg2 and gnavg_top2 are almost identical
         ffit = 0.0
     else:
+        if weight_option == "mean" and abs(nfit - navg) <= 1.0e-6 * navg:
+            # The cap on the flux applies at zfit, so the fitted roughness is navg
+            # itself, which the fit only reaches at infinity. Treat it as a fit
+            # that overshoots navg.
+            nfit = nrep_top + 0.9 * (navg - nrep_top)
         if navg > nrep_top:
             if nfit > navg:
                 nfit = nrep_top + 0.9 * (navg - nrep_top)
@@ -313,7 +325,22 @@ def subgrid_q_table(
                 nfit = nrep_top + 0.1 * (navg - nrep_top)
         gnfit2 = float(9.81 * nfit**2)
         zfit = max(zfit, zmax + 1.0e-6)
-        gnavg2 = max(gnavg2, gnfit2 + 1.0e-8)
+        if weight_option == "mean" and gnavg2 < gnavg_top2:
+            # The roughness decreases above zmax (navg < nrep_top): nfit lies above
+            # navg, so keep gnavg2 below gnfit2.
+            gnavg2 = min(gnavg2, gnfit2 - 1.0e-8)
+        else:
+            # NOTE: known problem for "min" and "min-mean". This line assumes that
+            # the roughness increases above zmax (navg > nrep_top). Where it
+            # decreases (navg < nrep_top, which happens with spatially varying
+            # roughness), nfit lies above navg, so this line sets gnavg2 just above
+            # gnfit2 and ffit becomes large and negative (order -1e4 to -1e5). In
+            # SFINCS the roughness then steps from nrep_top to navg directly above
+            # zmax, instead of going there gradually. This is deliberately NOT fixed
+            # for "min" and "min-mean", for backward compatibility: their tables
+            # must stay identical to those of earlier versions. "mean" uses the
+            # corrected branch above.
+            gnavg2 = max(gnavg2, gnfit2 + 1.0e-8)
         ffit = (((gnavg2 - gnavg_top2) / (gnavg2 - gnfit2)) - 1) / (zfit - zmax)
 
     return zmin, zmax, havg, nrep, pwet, ffit, navg, zz
