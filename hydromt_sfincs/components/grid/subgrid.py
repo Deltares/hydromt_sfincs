@@ -528,7 +528,6 @@ class SfincsSubgridTable(ModelComponent):
         max_gradient: float = 99999.0,
         z_minimum: float = -99999.0,
         huthresh: float = 0.01,
-        q_table_option: int = 2,
         weight_option: str = "min",
         manning_land: float = 0.04,
         manning_sea: float = 0.02,
@@ -623,18 +622,14 @@ class SfincsSubgridTable(ModelComponent):
             Minimum depth in the subgrid tables, by default -99999.0
         huthresh : float, optional
             Threshold depth in SFINCS model, by default 0.01 m
-        q_table_option : int, optional
-            Option for the computation of the representative roughness and conveyance depth at u/v points, by default 2.
-            1: "old" weighting method, compliant with SFINCS < v2.1.1, taking the avarage of the adjacent cells
-            2: "improved" weighting method, recommended for SFINCS >= v2.1.1, that takes into account the wet fractions of the adjacent cells
         weight_option : str, optional
             Weighting of the two halves (adjacent cells) of the u/v control volume in the
             conveyance at u/v points, by default "min":
             "min": conveyance of the half with the smallest flux q;
-            "mean": blend from "min" to the whole u/v box, weighted by the wet fractions
-            of both halves (q_table_option 2 only);
-            "all": average over the whole u/v box at every level, without distinguishing
-            the halves; overrides q_table_option. The conveyance depth is capped at the
+            "min-mean": blend from "min" to the whole u/v box, weighted by the wet
+            fractions of both halves;
+            "mean": average over the whole u/v box at every level, without distinguishing
+            the halves. The conveyance depth is capped at the
             head over the face bed (the lowest pixel of the shallower half), so it starts
             at huthresh in the lowest level.
         manning_land, manning_sea : float, optional
@@ -683,14 +678,9 @@ class SfincsSubgridTable(ModelComponent):
             )
             nr_levels = nbins
 
-        if weight_option not in ("min", "mean", "all"):
+        if weight_option not in ("min", "min-mean", "mean"):
             raise ValueError(
-                f"weight_option must be 'min', 'mean' or 'all', got '{weight_option}'"
-            )
-
-        if q_table_option == 1 and max_gradient > 20.0:
-            raise ValueError(
-                "For the old q_table_option, a max_gradient of 5.0 is recommended to improve numerical stability"
+                f"weight_option must be 'min', 'min-mean' or 'mean', got '{weight_option}'"
             )
 
         # get the mask from the model
@@ -978,7 +968,6 @@ class SfincsSubgridTable(ModelComponent):
                     yg,
                     max_gradient,
                     huthresh,
-                    q_table_option,
                     weight_option,
                     da_mask.raster.crs.is_geographic,
                 )
@@ -1071,7 +1060,6 @@ def process_tile_regular(
     yg,
     max_gradient,
     huthresh,
-    q_table_option,
     weight_option,
     is_geographic=False,
 ):
@@ -1144,7 +1132,6 @@ def process_tile_regular(
                 manning.flatten(),
                 nr_levels,
                 huthresh,
-                q_table_option,
                 weight_option=weight_option,
             )
             u_zmin[n, m] = zmin
@@ -1165,7 +1152,6 @@ def process_tile_regular(
                 manning.flatten(),
                 nr_levels,
                 huthresh,
-                q_table_option,
                 weight_option=weight_option,
             )
             v_zmin[n, m] = zmin

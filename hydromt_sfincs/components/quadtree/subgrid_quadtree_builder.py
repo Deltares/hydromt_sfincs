@@ -44,7 +44,6 @@ def build_subgrid_table_quadtree(
     zmin: float = -999999.0,
     zmax: float = 999999.0,
     weight_option: str = "min",
-    roughness_type: str = "manning",
     buffer_cells: int = 0,
     interp_method: str = "linear",
     write_dep_tif: bool = False,
@@ -74,7 +73,6 @@ def build_subgrid_table_quadtree(
         zmin=zmin,
         zmax=zmax,
         weight_option=weight_option,
-        roughness_type=roughness_type,
         slope_tables=slope_tables,
         buffer_cells=buffer_cells,
         interp_method=interp_method,
@@ -111,7 +109,6 @@ class SubgridTableQuadtree:
         zmin: float = -999999.0,
         zmax: float = 999999.0,
         weight_option: str = "min",
-        roughness_type: str = "manning",
         buffer_cells: int = 0,
         interp_method: str = "linear",
         write_dep_tif: bool = False,
@@ -129,6 +126,11 @@ class SubgridTableQuadtree:
         if nr_subgrid_pixels % 2 != 0:
             raise ValueError(
                 "nr_subgrid_pixels must be an even number for subgrid table"
+            )
+
+        if weight_option not in ("min", "min-mean", "mean"):
+            raise ValueError(
+                f"weight_option must be 'min', 'min-mean' or 'mean', got '{weight_option}'"
             )
 
         time_start = time.time()
@@ -844,8 +846,7 @@ class SubgridTableQuadtree:
                         refi,  # refinement factor
                         nr_levels,  # number of levels
                         huthresh,  # huthresh
-                        weight_option,  # weight option ("min" or "mean")
-                        roughness_type,
+                        weight_option,  # weight option ("min", "min-mean" or "mean")
                     )
 
             # Create COG overviews for faster visualization
@@ -1171,7 +1172,6 @@ def process_block_uv_points(
     nr_levels,  # number of levels
     huthresh,  # huthresh
     weight_option,  # weight option
-    roughness_type,  # roughness type (manning or chezy)
 ):
     """calculate subgrid properties for a single block of uv points"""
 
@@ -1238,11 +1238,9 @@ def process_block_uv_points(
             manning_uv,
             nr_levels,
             huthresh,
-            2,
             z_zmin_nm[ip],
             z_zmin_nmu[ip],
             weight_option,
-            roughness_type,
         )
 
         uv_zmin[ip] = zmin

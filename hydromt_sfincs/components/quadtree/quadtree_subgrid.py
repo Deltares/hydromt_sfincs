@@ -146,7 +146,7 @@ class SfincsQuadtreeSubgridTable(ModelComponent):
             huthresh (float, optional): Huthresh. Defaults to 0.01.
             zmin (float, optional): Minimum elevation. Defaults to -999999.0.
             zmax (float, optional): Maximum elevation. Defaults to 999999.0.
-            weight_option (str, optional): Weighting of the two halves of the u/v control volume: "min", "mean", or "all". With "all" (average over the whole u/v box) the conveyance depth is capped at the head over the face bed, the lowest pixel of the shallower half. Defaults to "min".
+            weight_option (str, optional): Weighting of the two halves of the u/v control volume: "min" (half with the smallest flux), "min-mean" (from "min" to the whole u/v box, weighted by the wet fractions of the halves), or "mean". With "mean" (average over the whole u/v box) the conveyance depth is capped at the head over the face bed, the lowest pixel of the shallower half. Defaults to "min".
             buffer_cells (int, optional): Number of buffer cells. Defaults to 0.
             interp_method (str, optional): Interpolation method for buffer cells. Defaults to "linear".
             quiet (bool, optional): Quiet mode. Defaults to False.
