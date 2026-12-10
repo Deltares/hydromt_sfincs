@@ -521,6 +521,7 @@ class SfincsSubgridTable(ModelComponent):
         roughness_list: List[dict] = [],
         river_list: List[dict] = [],
         buffer_cells: int = 0,
+        interp_method: str = "linear",
         nr_levels: int = 10,
         nbins: int = None,
         nr_subgrid_pixels: int = 20,
@@ -605,6 +606,11 @@ class SfincsSubgridTable(ModelComponent):
         buffer_cells : int, optional
             Number of cells between datasets to ensure smooth transition of bed levels,
             by default 0
+        interp_method : str, optional
+            Interpolation method for elevation merge buffer cells, by default
+            "linear". Use "rio_idw" for inverse-distance weighting without
+            triangulation, including gaps with few neighbouring valid cells.
+            Roughness merge interpolation remains linear.
         nbins : int, optional
             Number of bins in which hypsometry is subdivided, by default 10
             Note that this keyword is deprecated and will be removed in future versions.
@@ -858,7 +864,7 @@ class SfincsSubgridTable(ModelComponent):
                 da_dep = workflows.merge_multi_dataarrays(
                     da_list=elevation_list,
                     da_like=da_mask_sbg,
-                    interp_method="linear",
+                    interp_method=interp_method,
                     buffer_cells=buffer_cells,
                 )
 
