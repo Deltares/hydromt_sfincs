@@ -26,8 +26,8 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
-<link href="../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../_static/autodoc_pydantic.css" />
@@ -36,10 +36,10 @@
     <link rel="stylesheet" type="text/css" href="../_static/theme-deltares.css?v=a3fd7a5a" />
   
   <!-- So that users can add custom icons -->
-  <script defer src="../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
-<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
     <script src="../_static/documentation_options.js?v=5929fcd5"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
@@ -50,7 +50,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = '_examples/1b_build_quadtree_from_script';</script>
     <script>
-        DOCUMENTATION_OPTIONS.theme_version = '0.24.0';
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://raw.githubusercontent.com/Deltares/hydromt_sfincs/gh-pages/switcher.json';
         DOCUMENTATION_OPTIONS.theme_switcher_version_match = '2.0.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
@@ -567,7 +567,7 @@
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:48:54,161 - hydromt - log - INFO - HydroMT version: 1.4.1
+2026-12-10 14:11:40,203 - hydromt - log - INFO - HydroMT version: 1.4.1
 </pre></div></div>
 </div>
 </section>
@@ -593,9 +593,9 @@
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:48:54,337 - hydromt.data_catalog.data_catalog - data_catalog - INFO - Reading data catalog artifact_data latest
-2026-12-08 12:48:54,338 - hydromt.data_catalog.data_catalog - data_catalog - INFO - Parsing data catalog from /home/runner/.hydromt/artifact_data/v1.0.0/data_catalog.yml
-2026-12-08 12:48:54,789 - hydromt.model.model - model - INFO - Initializing sfincs model from hydromt_sfincs (v2.0.0.dev0).
+2026-12-10 14:11:40,319 - hydromt.data_catalog.data_catalog - data_catalog - INFO - Reading data catalog artifact_data latest
+2026-12-10 14:11:40,320 - hydromt.data_catalog.data_catalog - data_catalog - INFO - Parsing data catalog from /home/runner/.hydromt/artifact_data/v1.0.0/data_catalog.yml
+2026-12-10 14:11:40,784 - hydromt.model.model - model - INFO - Initializing sfincs model from hydromt_sfincs (v2.0.0.dev0).
 </pre></div></div>
 </div>
 </section>
@@ -629,8 +629,8 @@
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:48:54,793 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading region.geojson GeoDataFrame data from /home/runner/work/hydromt_sfincs/hydromt_sfincs/docs/_examples/data/region.geojson
-2026-12-08 12:48:54,802 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading osm_coastlines GeoDataFrame data from /home/runner/.hydromt/artifact_data/latest/osm_coastlines.gpkg
+2026-12-10 14:11:40,789 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading region.geojson GeoDataFrame data from /home/runner/work/hydromt_sfincs/hydromt_sfincs/docs/_examples/data/region.geojson
+2026-12-10 14:11:40,798 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading osm_coastlines GeoDataFrame data from /home/runner/.hydromt/artifact_data/latest/osm_coastlines.gpkg
 </pre></div></div>
 </div>
 <div class="nbinput docutils container">
@@ -652,19 +652,19 @@
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:48:54,839 - hydromt.data_catalog.data_catalog - data_catalog - WARNING - overwriting data source &#39;region.geojson&#39; with provider user and version _UNSPECIFIED_.
-2026-12-08 12:48:54,839 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading region.geojson GeoDataFrame data from /home/runner/work/hydromt_sfincs/hydromt_sfincs/docs/_examples/data/region.geojson
+2026-12-10 14:11:40,838 - hydromt.data_catalog.data_catalog - data_catalog - WARNING - overwriting data source &#39;region.geojson&#39; with provider user and version _UNSPECIFIED_.
+2026-12-10 14:11:40,839 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading region.geojson GeoDataFrame data from /home/runner/work/hydromt_sfincs/hydromt_sfincs/docs/_examples/data/region.geojson
 Refining ...
-Time elapsed : 0.2847020626068115 s
+Time elapsed : 0.31734609603881836 s
 Finding neighbors ...
-Time elapsed : 0.0024738311767578125 s
+Time elapsed : 0.0027484893798828125 s
 Setting neighbors left and below ...
-Time elapsed : 0.02160048484802246 s
+Time elapsed : 0.022951364517211914 s
 Getting uv points ...
-Time elapsed : 0.01427006721496582 s
+Time elapsed : 0.015131711959838867 s
 Making XUGrid ...
-Got rid of duplicates in 0.0749 seconds
-Made XUGrid in 0.0002 seconds
+Got rid of duplicates in 0.0759 seconds
+Made XUGrid in 0.0003 seconds
 </pre></div></div>
 </div>
 <p>The resulting quadtree grid and refinement-level layer are available on the model.</p>
@@ -727,13 +727,13 @@ Made XUGrid in 0.0002 seconds
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:48:57,131 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading merit_hydro RasterDataset data from /home/runner/.hydromt/artifact_data/latest/merit_hydro/{variable}.tif
-2026-12-08 12:48:57,156 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gebco RasterDataset data from /home/runner/.hydromt/artifact_data/latest/gebco.tif
-2026-12-08 12:48:57,177 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading merit_hydro RasterDataset data from /home/runner/.hydromt/artifact_data/latest/merit_hydro/{variable}.tif
-2026-12-08 12:48:57,199 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gebco RasterDataset data from /home/runner/.hydromt/artifact_data/latest/gebco.tif
-2026-12-08 12:48:57,241 - hydromt.hydromt_sfincs.components.quadtree.quadtree_elevation - quadtree_elevation - WARNING - Interpolate elevation at 2 cells
-2026-12-08 12:48:57,271 - hydromt.hydromt_sfincs.components.quadtree.quadtree_elevation - quadtree_elevation - WARNING - Interpolate elevation at 1 cells
-2026-12-08 12:48:57,293 - hydromt.model.components.mesh - mesh - WARNING - Replacing mesh parameter: z
+2026-12-10 14:11:43,334 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading merit_hydro RasterDataset data from /home/runner/.hydromt/artifact_data/latest/merit_hydro/{variable}.tif
+2026-12-10 14:11:43,363 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gebco RasterDataset data from /home/runner/.hydromt/artifact_data/latest/gebco.tif
+2026-12-10 14:11:43,389 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading merit_hydro RasterDataset data from /home/runner/.hydromt/artifact_data/latest/merit_hydro/{variable}.tif
+2026-12-10 14:11:43,414 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gebco RasterDataset data from /home/runner/.hydromt/artifact_data/latest/gebco.tif
+2026-12-10 14:11:43,462 - hydromt.hydromt_sfincs.components.quadtree.quadtree_elevation - quadtree_elevation - WARNING - Interpolate elevation at 2 cells
+2026-12-10 14:11:43,496 - hydromt.hydromt_sfincs.components.quadtree.quadtree_elevation - quadtree_elevation - WARNING - Interpolate elevation at 1 cells
+2026-12-10 14:11:43,521 - hydromt.model.components.mesh - mesh - WARNING - Replacing mesh parameter: z
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">
@@ -768,9 +768,9 @@ Made XUGrid in 0.0002 seconds
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:48:59,043 - hydromt.hydromt_sfincs.components.quadtree.quadtree_mask - quadtree_mask - INFO - Building mask ...
-2026-12-08 12:48:59,044 - hydromt.hydromt_sfincs.components.quadtree.quadtree_mask - quadtree_mask - INFO - Build new mask for: sfincs ...
-2026-12-08 12:48:59,080 - hydromt.model.components.mesh - mesh - WARNING - Replacing mesh parameter: mask
+2026-12-10 14:11:45,290 - hydromt.hydromt_sfincs.components.quadtree.quadtree_mask - quadtree_mask - INFO - Building mask ...
+2026-12-10 14:11:45,291 - hydromt.hydromt_sfincs.components.quadtree.quadtree_mask - quadtree_mask - INFO - Build new mask for: sfincs ...
+2026-12-10 14:11:45,328 - hydromt.model.components.mesh - mesh - WARNING - Replacing mesh parameter: mask
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">
@@ -808,7 +808,7 @@ Made XUGrid in 0.0002 seconds
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:49:00,782 - hydromt.model.components.mesh - mesh - WARNING - Replacing mesh parameter: mask
+2026-12-10 14:11:47,110 - hydromt.model.components.mesh - mesh - WARNING - Replacing mesh parameter: mask
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">
@@ -842,14 +842,14 @@ Made XUGrid in 0.0002 seconds
 <div class="highlight"><pre>
 Removing inactive cells ...
 Finding neighbors ...
-Time elapsed : 0.0023217201232910156 s
+Time elapsed : 0.002236604690551758 s
 Setting neighbors left and below ...
-Time elapsed : 0.017560720443725586 s
+Time elapsed : 0.018044233322143555 s
 Getting uv points ...
-Time elapsed : 0.011746644973754883 s
+Time elapsed : 0.01261758804321289 s
 Making XUGrid ...
-Got rid of duplicates in 0.0561 seconds
-Made XUGrid in 0.0002 seconds
+Got rid of duplicates in 0.0566 seconds
+Made XUGrid in 0.0003 seconds
 </pre></div></div>
 </div>
 </section>
@@ -882,10 +882,10 @@ Made XUGrid in 0.0002 seconds
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:49:02,361 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading vito_2015 RasterDataset data from /home/runner/.hydromt/artifact_data/latest/vito.tif
-2026-12-08 12:49:02,371 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading vito_mapping.csv DataFrame data from /home/runner/work/hydromt_sfincs/hydromt_sfincs/hydromt_sfincs/data/lulc/vito_mapping.csv
-2026-12-08 12:49:02,375 - hydromt.gis.raster - raster - WARNING - The nodata value None is not in the reclass table.None will be used for the params.
-2026-12-08 12:49:02,398 - hydromt.hydromt_sfincs.components.quadtree.quadtree_roughness - quadtree_roughness - INFO - Filled 0 remaining cells in manning with depth-based roughness.
+2026-12-10 14:11:48,758 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading vito_2015 RasterDataset data from /home/runner/.hydromt/artifact_data/latest/vito.tif
+2026-12-10 14:11:48,768 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading vito_mapping.csv DataFrame data from /home/runner/work/hydromt_sfincs/hydromt_sfincs/hydromt_sfincs/data/lulc/vito_mapping.csv
+2026-12-10 14:11:48,772 - hydromt.gis.raster - raster - WARNING - The nodata value None is not in the reclass table.None will be used for the params.
+2026-12-10 14:11:48,795 - hydromt.hydromt_sfincs.components.quadtree.quadtree_roughness - quadtree_roughness - INFO - Filled 0 remaining cells in manning with depth-based roughness.
 </pre></div></div>
 </div>
 <div class="nboutput nblast docutils container">
@@ -932,115 +932,115 @@ Made XUGrid in 0.0002 seconds
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:49:03,798 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading merit_hydro RasterDataset data from /home/runner/.hydromt/artifact_data/latest/merit_hydro/{variable}.tif
-2026-12-08 12:49:03,819 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gebco RasterDataset data from /home/runner/.hydromt/artifact_data/latest/gebco.tif
-2026-12-08 12:49:03,840 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading merit_hydro RasterDataset data from /home/runner/.hydromt/artifact_data/latest/merit_hydro/{variable}.tif
-2026-12-08 12:49:03,862 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gebco RasterDataset data from /home/runner/.hydromt/artifact_data/latest/gebco.tif
-2026-12-08 12:49:03,884 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading vito_2015 RasterDataset data from /home/runner/.hydromt/artifact_data/latest/vito.tif
-2026-12-08 12:49:03,893 - hydromt.data_catalog.data_catalog - data_catalog - WARNING - overwriting data source &#39;vito_mapping.csv&#39; with provider user and version _UNSPECIFIED_.
-2026-12-08 12:49:03,893 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading vito_mapping.csv DataFrame data from /home/runner/work/hydromt_sfincs/hydromt_sfincs/hydromt_sfincs/data/lulc/vito_mapping.csv
-2026-12-08 12:49:03,896 - hydromt.gis.raster - raster - WARNING - The nodata value None is not in the reclass table.None will be used for the params.
-2026-12-08 12:49:03,898 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+2026-12-10 14:11:50,211 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading merit_hydro RasterDataset data from /home/runner/.hydromt/artifact_data/latest/merit_hydro/{variable}.tif
+2026-12-10 14:11:50,235 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gebco RasterDataset data from /home/runner/.hydromt/artifact_data/latest/gebco.tif
+2026-12-10 14:11:50,257 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading merit_hydro RasterDataset data from /home/runner/.hydromt/artifact_data/latest/merit_hydro/{variable}.tif
+2026-12-10 14:11:50,279 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gebco RasterDataset data from /home/runner/.hydromt/artifact_data/latest/gebco.tif
+2026-12-10 14:11:50,302 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading vito_2015 RasterDataset data from /home/runner/.hydromt/artifact_data/latest/vito.tif
+2026-12-10 14:11:50,312 - hydromt.data_catalog.data_catalog - data_catalog - WARNING - overwriting data source &#39;vito_mapping.csv&#39; with provider user and version _UNSPECIFIED_.
+2026-12-10 14:11:50,312 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading vito_mapping.csv DataFrame data from /home/runner/work/hydromt_sfincs/hydromt_sfincs/hydromt_sfincs/data/lulc/vito_mapping.csv
+2026-12-10 14:11:50,316 - hydromt.gis.raster - raster - WARNING - The nodata value None is not in the reclass table.None will be used for the params.
+2026-12-10 14:11:50,318 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-2026-12-08 12:49:03,899 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Building subgrid tables for SFINCS Quadtree model ...
+2026-12-10 14:11:50,318 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Building subgrid tables for SFINCS Quadtree model ...
 Building subgrid tables for SFINCS Quadtree model ...
-2026-12-08 12:49:03,927 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+2026-12-10 14:11:50,346 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-2026-12-08 12:49:03,928 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing level 1 of 2 ...
+2026-12-10 14:11:50,347 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing level 1 of 2 ...
 Processing level 1 of 2 ...
-2026-12-08 12:49:03,928 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of regular cells in a block : 333
+2026-12-10 14:11:50,347 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of regular cells in a block : 333
 Number of regular cells in a block : 333
-2026-12-08 12:49:03,928 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of blocks in n direction    : 1
+2026-12-10 14:11:50,347 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of blocks in n direction    : 1
 Number of blocks in n direction    : 1
-2026-12-08 12:49:03,929 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of blocks in m direction    : 1
+2026-12-10 14:11:50,348 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of blocks in m direction    : 1
 Number of blocks in m direction    : 1
-2026-12-08 12:49:03,929 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Grid size of flux grid             : dx= 50.000000000000654, dy= 50.00000000000095
+2026-12-10 14:11:50,348 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Grid size of flux grid             : dx= 50.000000000000654, dy= 50.00000000000095
 Grid size of flux grid             : dx= 50.000000000000654, dy= 50.00000000000095
-2026-12-08 12:49:03,929 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Grid size of subgrid pixels        : dx= 8.333333333333442, dy= 8.333333333333492
+2026-12-10 14:11:50,348 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Grid size of subgrid pixels        : dx= 8.333333333333442, dy= 8.333333333333492
 Grid size of subgrid pixels        : dx= 8.333333333333442, dy= 8.333333333333492
-2026-12-08 12:49:03,930 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
+2026-12-10 14:11:50,348 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
 --------------------------------------------------------------
-2026-12-08 12:49:03,930 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing block 1 of 1 ...
+2026-12-10 14:11:50,349 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing block 1 of 1 ...
 Processing block 1 of 1 ...
-2026-12-08 12:49:03,935 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of cells in this block      : 18314
+2026-12-10 14:11:50,354 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of cells in this block      : 18314
 Number of cells in this block      : 18314
-2026-12-08 12:49:03,935 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
+2026-12-10 14:11:50,355 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
 Getting bathy/topo ...
-2026-12-08 12:49:04,040 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing cells ...
+2026-12-10 14:11:50,448 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing cells ...
 Processing cells ...
-2026-12-08 12:49:08,961 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
+2026-12-10 14:11:55,663 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
 --------------------------------------------------------------
-2026-12-08 12:49:08,962 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points in block 1 of 1 ...
+2026-12-10 14:11:55,663 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points in block 1 of 1 ...
 Processing U/V points in block 1 of 1 ...
-2026-12-08 12:49:08,994 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of U/V points in this block: 35994
+2026-12-10 14:11:55,696 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of U/V points in this block: 35994
 Number of U/V points in this block: 35994
-2026-12-08 12:49:08,994 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
+2026-12-10 14:11:55,697 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
 Getting bathy/topo ...
-2026-12-08 12:49:09,173 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points ...
+2026-12-10 14:11:55,881 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points ...
 Processing U/V points ...
-2026-12-08 12:49:12,360 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - cog - INFO - Building 2 overviews with average
-2026-12-08 12:49:12,380 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - cog - INFO - Building 2 overviews with average
-2026-12-08 12:49:12,392 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+2026-12-10 14:11:59,444 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - cog - INFO - Building 2 overviews with average
+2026-12-10 14:11:59,466 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - cog - INFO - Building 2 overviews with average
+2026-12-10 14:11:59,480 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-2026-12-08 12:49:12,392 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing level 2 of 2 ...
+2026-12-10 14:11:59,480 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing level 2 of 2 ...
 Processing level 2 of 2 ...
-2026-12-08 12:49:12,392 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of regular cells in a block : 333
+2026-12-10 14:11:59,481 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of regular cells in a block : 333
 Number of regular cells in a block : 333
-2026-12-08 12:49:12,393 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of blocks in n direction    : 1
+2026-12-10 14:11:59,481 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of blocks in n direction    : 1
 Number of blocks in n direction    : 1
-2026-12-08 12:49:12,393 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of blocks in m direction    : 2
+2026-12-10 14:11:59,481 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of blocks in m direction    : 2
 Number of blocks in m direction    : 2
-2026-12-08 12:49:12,393 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Grid size of flux grid             : dx= 25.000000000000327, dy= 25.000000000000476
+2026-12-10 14:11:59,481 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Grid size of flux grid             : dx= 25.000000000000327, dy= 25.000000000000476
 Grid size of flux grid             : dx= 25.000000000000327, dy= 25.000000000000476
-2026-12-08 12:49:12,393 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Grid size of subgrid pixels        : dx= 4.166666666666721, dy= 4.166666666666746
+2026-12-10 14:11:59,482 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Grid size of subgrid pixels        : dx= 4.166666666666721, dy= 4.166666666666746
 Grid size of subgrid pixels        : dx= 4.166666666666721, dy= 4.166666666666746
-2026-12-08 12:49:12,394 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
+2026-12-10 14:11:59,482 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
 --------------------------------------------------------------
-2026-12-08 12:49:12,394 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing block 1 of 2 ...
+2026-12-10 14:11:59,482 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing block 1 of 2 ...
 Processing block 1 of 2 ...
-2026-12-08 12:49:12,397 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of cells in this block      : 6371
+2026-12-10 14:11:59,485 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of cells in this block      : 6371
 Number of cells in this block      : 6371
-2026-12-08 12:49:12,397 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
+2026-12-10 14:11:59,486 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
 Getting bathy/topo ...
-2026-12-08 12:49:12,452 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing cells ...
+2026-12-10 14:11:59,549 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing cells ...
 Processing cells ...
-2026-12-08 12:49:12,463 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
+2026-12-10 14:11:59,560 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
 --------------------------------------------------------------
-2026-12-08 12:49:12,464 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing block 2 of 2 ...
+2026-12-10 14:11:59,561 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing block 2 of 2 ...
 Processing block 2 of 2 ...
-2026-12-08 12:49:12,466 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of cells in this block      : 3112
+2026-12-10 14:11:59,563 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of cells in this block      : 3112
 Number of cells in this block      : 3112
-2026-12-08 12:49:12,466 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
+2026-12-10 14:11:59,564 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
 Getting bathy/topo ...
-2026-12-08 12:49:12,500 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing cells ...
+2026-12-10 14:11:59,604 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing cells ...
 Processing cells ...
-2026-12-08 12:49:12,509 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
+2026-12-10 14:11:59,614 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
 --------------------------------------------------------------
-2026-12-08 12:49:12,509 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points in block 1 of 2 ...
+2026-12-10 14:11:59,614 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points in block 1 of 2 ...
 Processing U/V points in block 1 of 2 ...
-2026-12-08 12:49:12,528 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of U/V points in this block: 13117
+2026-12-10 14:11:59,631 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of U/V points in this block: 13117
 Number of U/V points in this block: 13117
-2026-12-08 12:49:12,529 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
+2026-12-10 14:11:59,631 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
 Getting bathy/topo ...
-2026-12-08 12:49:12,656 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points ...
+2026-12-10 14:11:59,767 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points ...
 Processing U/V points ...
-2026-12-08 12:49:12,767 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
+2026-12-10 14:11:59,883 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - --------------------------------------------------------------
 --------------------------------------------------------------
-2026-12-08 12:49:12,768 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points in block 2 of 2 ...
+2026-12-10 14:11:59,884 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points in block 2 of 2 ...
 Processing U/V points in block 2 of 2 ...
-2026-12-08 12:49:12,780 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of U/V points in this block: 6395
+2026-12-10 14:11:59,896 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Number of U/V points in this block: 6395
 Number of U/V points in this block: 6395
-2026-12-08 12:49:12,780 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
+2026-12-10 14:11:59,897 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Getting bathy/topo ...
 Getting bathy/topo ...
-2026-12-08 12:49:12,851 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points ...
+2026-12-10 14:11:59,973 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Processing U/V points ...
 Processing U/V points ...
-2026-12-08 12:49:12,906 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - cog - INFO - Building 3 overviews with average
-2026-12-08 12:49:12,939 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - cog - INFO - Building 3 overviews with average
-2026-12-08 12:49:12,969 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+2026-12-10 14:12:00,030 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - cog - INFO - Building 3 overviews with average
+2026-12-10 14:12:00,065 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - cog - INFO - Building 3 overviews with average
+2026-12-10 14:12:00,097 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-2026-12-08 12:49:12,970 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Time elapsed: 9.1 seconds
-Time elapsed: 9.1 seconds
-2026-12-08 12:49:12,970 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+2026-12-10 14:12:00,097 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - Time elapsed: 9.8 seconds
+Time elapsed: 9.8 seconds
+2026-12-10 14:12:00,098 - hydromt.hydromt_sfincs.components.quadtree.quadtree_subgrid - subgrid_quadtree_builder - INFO - ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 </pre></div></div>
 </div>
@@ -1080,8 +1080,8 @@ Time elapsed: 9.1 seconds
 </div>
 <div class="output_area docutils container">
 <div class="highlight"><pre>
-2026-12-08 12:49:12,974 - hydromt.hydromt_sfincs.components.config.config - config - INFO - Updating 3 attributes in model config.
-2026-12-08 12:49:12,993 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gtsmv3_eu_era5 GeoDataset data from /home/runner/.hydromt/artifact_data/latest/gtsmv3_eu_era5.nc
+2026-12-10 14:12:00,101 - hydromt.hydromt_sfincs.components.config.config - config - INFO - Updating 3 attributes in model config.
+2026-12-10 14:12:00,122 - hydromt.data_catalog.sources.data_source - data_source - INFO - Reading gtsmv3_eu_era5 GeoDataset data from /home/runner/.hydromt/artifact_data/latest/gtsmv3_eu_era5.nc
 </pre></div></div>
 </div>
 </section>
@@ -1263,8 +1263,8 @@ Time elapsed: 9.1 seconds
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
-<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -1297,7 +1297,7 @@ Time elapsed: 9.1 seconds
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.24.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
 </p></div>
       
     </div>
