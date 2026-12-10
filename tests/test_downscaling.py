@@ -1,4 +1,4 @@
-"""Unit tests for downscaling pre-step helpers (regular + quadtree grids).
+"""Unit tests for downscaling and pre-step helpers (regular + quadtree grids).
 
 Covers ``adjust_zsmax_dilation`` and ``adjust_zsmax_energyhead`` from
 ``hydromt_sfincs.workflows.downscaling`` — the method-agnostic pre-steps
@@ -12,18 +12,53 @@ Invariants under test
 * dry cells stay NaN
 """
 
+import geopandas as gpd
 import numpy as np
 import xarray as xr
 import xugrid as xu
+from affine import Affine
+from shapely.geometry import box
 
 from hydromt_sfincs.workflows.downscaling import (
     adjust_zsmax_energyhead,
     adjust_zsmax_dilation,
+    downscale_floodmap,
 )
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def test_index_lookup_preserves_rotated_dem_coordinates():
+    transform = (
+        Affine.translation(500000, 5000000) * Affine.rotation(30) * Affine.scale(10)
+    )
+    cols, rows = np.meshgrid(np.arange(2), np.arange(2))
+    xc, yc = transform * (cols + 0.5, rows + 0.5)
+    dep = xr.DataArray(
+        np.zeros((2, 2)),
+        dims=("y", "x"),
+        coords={"xc": (("y", "x"), xc), "yc": (("y", "x"), yc)},
+    )
+    dep.raster.set_crs(32631)
+    indices = xr.DataArray(
+        [[0, 2], [1, 3]],
+        dims=dep.dims,
+        coords=dep.coords,
+    )
+    indices.raster.set_nodata(2147483647)
+    zs = xr.DataArray(
+        [[1.0, 2.0], [3.0, 4.0]],
+        dims=("y", "x"),
+        coords={"y": [0, 1], "x": [0, 1]},
+    )
+    zs.raster.set_crs(32631)
+    region = gpd.GeoDataFrame(geometry=[box(*dep.raster.bounds)], crs=32631)
+    actual = downscale_floodmap(zs, dep, indices=indices, gdf_mask=region)
+    np.testing.assert_array_equal(actual.values, zs.values)
+    np.testing.assert_array_equal(actual.xc, dep.xc)
+    np.testing.assert_array_equal(actual.yc, dep.yc)
 
 
 def _make_regular_zsmax(shape=(8, 8), wet_value=1.0, dry_border=2):
@@ -175,8 +210,6 @@ def test_adjust_zsmax_energyhead_quadtree_preserves_wet_set(quadtree_model):
 # ---------------------------------------------------------------------------
 # downscale_floodmap — regular-grid bilinear reuses the reproject engine
 # ---------------------------------------------------------------------------
-
-from hydromt_sfincs.workflows.downscaling import downscale_floodmap
 
 
 def _regular_zs_and_dep():
@@ -368,6 +401,8 @@ def test_downscale_floodmap_constant_regular_file_blocks(tmp_path):
     wet = out[~np.isnan(out)]
     assert wet.size > 0
     np.testing.assert_allclose(wet, 3.0)
+    hmax.close()
+    floodmap_fn.unlink()
 
 
 def test_downscale_floodmap_da_bilinear_ignores_index_lookup():
