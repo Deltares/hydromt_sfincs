@@ -73,8 +73,11 @@ overlays = [
 ]
 # Keep the previous extra name as a compatibility alias.
 quadtree = ["datashader"]
+xmi = [
+    "xmipy",  # to run SFINCS through its shared library (hydromt_sfincs.xmi)
+]
 
-full = ["hydromt_sfincs[test, doc, examples, overlays]"]
+full = ["hydromt_sfincs[test, doc, examples, overlays, xmi]"]
 
 [project.urls]
 Documentation = "https://deltares.github.io/hydromt_sfincs/"
