@@ -222,10 +222,25 @@ class SfincsXmi(XmiWrapper):
         array on first enable) and stores a NumPy view of it in
         ``self.dzbext``.
 
+        Bed level updates need a SFINCS shared library that has ``dzbext``
+        and ``update_bed_level`` in its BMI (Deltares/SFINCS pull request
+        #475, "bed level change during a run through BMI").
+
         Returns
         -------
         None
+
+        Raises
+        ------
+        RuntimeError
+            If the SFINCS shared library does not support bed level updates.
         """
+        if not hasattr(self.lib, "update_bed_level"):
+            raise RuntimeError(
+                "This SFINCS library does not support bed level updates "
+                "through BMI (no 'update_bed_level'). Use a SFINCS build "
+                "that includes them (Deltares/SFINCS pull request #475)."
+            )
         self._set_logical("dzbext", True)
         self.dzbext = self.get_value_ptr("dzbext")
 
@@ -395,7 +410,8 @@ class SfincsXmi(XmiWrapper):
         -------
         None
         """
-        #        self.tp[:] = tp
+        if not hasattr(self, "uorb"):
+            self.get_uorb()
         self.uorb[:] = uorb
         self._execute_function(self.lib.update_apparent_roughness)
 
@@ -418,17 +434,21 @@ class SfincsXmi(XmiWrapper):
         x : numpy.ndarray
             X-coordinates of the query points.
         y : numpy.ndarray
-            Y-coordinates of the query points.
+            Y-coordinates of the query points (same size as *x*).
 
         Returns
         -------
         numpy.ndarray
-            Zero-based cell index array (int32).
+            Zero-based cell index array (int32), 1-D with one index per
+            point (multi-dimensional input is flattened).
         """
-        # Convert x and y to double arrays
-        x = np.asarray(x, dtype=np.float64)
-        y = np.asarray(y, dtype=np.float64)
-        n = x.shape[0]
+        # Convert x and y to contiguous 1-D double arrays: the kernel reads
+        # n adjacent doubles from each pointer
+        x = np.ascontiguousarray(x, dtype=np.float64).ravel()
+        y = np.ascontiguousarray(y, dtype=np.float64).ravel()
+        if x.size != y.size:
+            raise ValueError("x and y must have the same number of points.")
+        n = x.size
         indx = np.empty(n, dtype=np.int32)
         # Convert to pointers
         x_ptr = x.ctypes.data_as(POINTER(c_double))
