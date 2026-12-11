@@ -11,7 +11,7 @@ imported with ``hydromt_sfincs``. Import it explicitly::
 """
 
 import pathlib as pl
-from ctypes import POINTER, byref, c_char_p, c_double, c_int
+from ctypes import POINTER, byref, c_char_p, c_double, c_int, c_void_p
 
 import numpy as np
 from scipy.interpolate import RegularGridInterpolator
@@ -45,6 +45,34 @@ class SfincsXmi(XmiWrapper):
         if isinstance(dll_path, str):
             dll_path = pl.Path(dll_path)
         super().__init__(dll_path, working_directory=working_directory)
+
+    def get_var_shape(self, name: str) -> np.ndarray:
+        """Return the shape of a model variable.
+
+        Overrides :meth:`xmipy.XmiWrapper.get_var_shape`, which passes a
+        buffer of ``rank`` integers.  The SFINCS BMI writes a shape of six
+        integers, so that buffer is too small and memory next to it would be
+        overwritten.  Here the buffer always has room for six integers.
+        ``get_value_ptr`` also uses this method.
+
+        Parameters
+        ----------
+        name : str
+            Name of the variable.
+
+        Returns
+        -------
+        numpy.ndarray
+            Shape of the variable (int32), one value per dimension.
+        """
+        rank = self.get_var_rank(name)
+        array = np.zeros(max(rank, 6), dtype=np.int32)
+        self._execute_function(
+            self.lib.get_var_shape,
+            c_char_p(name.encode()),
+            c_void_p(array.ctypes.data),
+        )
+        return array[:rank].copy()
 
     def get_domain(self) -> None:
         """Retrieve the SFINCS domain arrays (coordinates, water levels, bed levels).
