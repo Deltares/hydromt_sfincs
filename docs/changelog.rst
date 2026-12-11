@@ -13,7 +13,7 @@ Unreleased
 
 Added
 -----
-- ``SfincsQuadtreeSubgridTable.create``: optional ``slope_tables`` (default ``False``). When on, the subgrid file also has the mean bed plane of each cell (``z_zmean``, ``z_dzbdx``, ``z_dzbdy``; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (``z_level_res``, ``z_volmax_res``), as used by slope-based flood mapping.
+- ``SfincsSubgridTable.create`` and ``SfincsQuadtreeSubgridTable.create``: optional ``slope_tables`` (default ``False``). When on, the (netcdf) subgrid file also has the mean bed plane of each cell (``z_zmean``, ``z_dzbdx``, ``z_dzbdy``; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (``z_level_res``, ``z_volmax_res``), as used by slope-based flood mapping.
 
 Changed
 -------

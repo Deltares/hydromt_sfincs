@@ -17,12 +17,20 @@ from hydromt import hydromt_step
 from hydromt.model.components import ModelComponent
 
 from hydromt_sfincs import utils, workflows
-from hydromt_sfincs.workflows.subgrid import subgrid_v_table, subgrid_q_table
+from hydromt_sfincs.workflows.subgrid import (
+    cell_plane,
+    subgrid_q_table,
+    subgrid_v_table,
+)
 
 if TYPE_CHECKING:
     from hydromt_sfincs.sfincs import SfincsModel
 
 logger = logging.getLogger(f"hydromt.{__name__}")
+
+# Optional tables with the mean bed plane of each cell (``slope_tables``)
+SLOPE_VARS_2D = ["z_zmean", "z_dzbdx", "z_dzbdy", "z_volmax_res"]
+SLOPE_VARS_3D = ["z_level_res"]
 
 
 class SfincsSubgridTable(ModelComponent):
@@ -182,6 +190,23 @@ class SfincsSubgridTable(ModelComponent):
                 self.z_level[ilevel, active_cells[0], active_cells[1]] = ds["z_level"][
                     ilevel
                 ].values.flatten()
+
+            # optional tables with the mean bed plane of each cell
+            self._clear_slope_tables()
+            if all(var in ds for var in SLOPE_VARS_2D + SLOPE_VARS_3D):
+                for var in SLOPE_VARS_2D:
+                    array = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
+                    array[active_cells] = ds[var].values.flatten()
+                    setattr(self, var, array)
+                for var in SLOPE_VARS_3D:
+                    array = np.full(
+                        (self.nr_levels, *grid_dim), fill_value=np.nan, dtype=np.float32
+                    )
+                    for ilevel in range(self.nr_levels):
+                        array[ilevel, active_cells[0], active_cells[1]] = ds[var][
+                            ilevel
+                        ].values.flatten()
+                    setattr(self, var, array)
 
             # now use index_mu1 and index_nu1 to put the values of the active cells in the new dataset
             var_list = ["zmin", "zmax", "ffit", "navg"]
@@ -418,6 +443,18 @@ class SfincsSubgridTable(ModelComponent):
             z_level[ilevel] = ds["z_level"][ilevel].values.flatten()[active_cells]
         ds_new["z_level"] = xr.DataArray(z_level, dims=("levels", "np"))
 
+        # optional tables with the mean bed plane of each cell
+        if all(var in ds for var in SLOPE_VARS_2D + SLOPE_VARS_3D):
+            for var in SLOPE_VARS_2D:
+                ds_new[var] = xr.DataArray(
+                    ds[var].values.flatten()[active_cells], dims=("np")
+                )
+            for var in SLOPE_VARS_3D:
+                z_var = np.zeros((nr_levels, nr_z_points), dtype=np.float32)
+                for ilevel in range(nr_levels):
+                    z_var[ilevel] = ds[var][ilevel].values.flatten()[active_cells]
+                ds_new[var] = xr.DataArray(z_var, dims=("levels", "np"))
+
         # u and v points
         var_list = ["zmin", "zmax", "ffit", "navg"]
         for var in var_list:
@@ -534,6 +571,7 @@ class SfincsSubgridTable(ModelComponent):
         rgh_lev_land: float = 0.0,
         write_dep_tif: bool = False,
         write_man_tif: bool = False,
+        slope_tables: bool = False,
     ):
         """Create method for subgrid tables based on a list of
         elevation and Manning's roughness datasets.
@@ -644,6 +682,11 @@ class SfincsSubgridTable(ModelComponent):
             These files are not used by SFINCS, but can be used for visualisation and
             downscaling of the floodmaps. Unlinke the SFINCS files it is written
             to disk at execution of this method. By default False
+        slope_tables : bool, optional
+            Also write the mean bed plane of each cell (z_zmean, z_dzbdx, z_dzbdy)
+            and a volume-level table on the residual elevation (z_level_res,
+            z_volmax_res), as used by slope-driven flow in SFINCS and by slope-based
+            flood mapping. Only written to netcdf subgrid files. By default False
         """
 
         if not self.model.grid.mask.raster.crs.is_geographic:
@@ -741,11 +784,28 @@ class SfincsSubgridTable(ModelComponent):
         # Z points
         self.z_zmin = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
         self.z_zmax = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
-        # self.z_zmean = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
         self.z_volmax = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
         self.z_level = np.full(
             (nr_levels, *grid_dim), fill_value=np.nan, dtype=np.float32
         )
+
+        # Optional: mean bed plane of each cell and residual volume-level table
+        self._clear_slope_tables()
+        if slope_tables:
+            for var in SLOPE_VARS_2D:
+                setattr(
+                    self, var, np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
+                )
+            for var in SLOPE_VARS_3D:
+                setattr(
+                    self,
+                    var,
+                    np.full(
+                        (nr_levels, *grid_dim), fill_value=np.nan, dtype=np.float32
+                    ),
+                )
+            # grid rotation (degrees, counter-clockwise from true x)
+            rotation = float(self.model.grid.rotation or 0.0)
 
         # U points
         self.u_zmin = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
@@ -821,7 +881,7 @@ class SfincsSubgridTable(ModelComponent):
                 ib += 1
                 logger.info(
                     f"block {ib + 1}/{nrbn * nrbm} -- "
-                    f"col {bm0}:{bm1-1} | row {bn0}:{bn1-1}"
+                    f"col {bm0}:{bm1 - 1} | row {bn0}:{bn1 - 1}"
                 )
 
                 # calculate transform and shape of block at cell and subgrid level
@@ -972,6 +1032,26 @@ class SfincsSubgridTable(ModelComponent):
                     da_mask.raster.crs.is_geographic,
                 )
 
+                if slope_tables:
+                    (
+                        self.z_zmean[sn, sm],
+                        self.z_dzbdx[sn, sm],
+                        self.z_dzbdy[sn, sm],
+                        self.z_volmax_res[sn, sm],
+                        self.z_level_res[:, sn, sm],
+                    ) = process_tile_regular_planes(
+                        da_mask_block.values,
+                        da_dep.values,
+                        dxp,
+                        dyp,
+                        refi,
+                        nr_levels,
+                        yg,
+                        max_gradient,
+                        da_mask.raster.crs.is_geographic,
+                        rotation,
+                    )
+
                 del da_mask_block, da_dep, da_man
                 gc.collect()
 
@@ -1033,14 +1113,20 @@ class SfincsSubgridTable(ModelComponent):
             ]
 
         # 2D arrays
-        for name in zlst2 + uvlst2:
+        for name in zlst2 + uvlst2 + SLOPE_VARS_2D:
             if hasattr(self, name):
                 ds_sbg[name] = xr.Variable(dims, getattr(self, name))
         # 3D arrays
-        for name in lst3:
+        for name in lst3 + SLOPE_VARS_3D:
             if hasattr(self, name):
                 ds_sbg[name] = xr.Variable(("levels", *dims), getattr(self, name))
         return ds_sbg
+
+    def _clear_slope_tables(self):
+        """Remove the optional slope tables of an earlier create or read."""
+        for name in SLOPE_VARS_2D + SLOPE_VARS_3D:
+            if hasattr(self, name):
+                delattr(self, name)
 
     def from_xarray(self, ds_sbg):
         """Convert xarray dataset to subgrid class."""
@@ -1182,3 +1268,104 @@ def process_tile_regular(
         v_ffit,
         v_navg,
     )
+
+
+@njit
+def process_tile_regular_planes(
+    mask,
+    zg,
+    dxp,
+    dyp,
+    refi,
+    nr_levels,
+    yg,
+    max_gradient,
+    is_geographic=False,
+    rotation=0.0,
+):
+    """Calculate the mean bed plane and residual volume table for a single tile.
+
+    Optional tables (``slope_tables``), in addition to those of
+    ``process_tile_regular``: per cell the mean bed level, the mean bed slope in
+    true x and y, and a volume - level table on the residual elevation (the
+    pixel elevations minus the mean bed plane).
+
+    Parameters
+    ----------
+    mask : np.ndarray (nmax, mmax)
+        Mask of the cells in this tile; cells with mask < 1 are skipped.
+    zg : np.ndarray
+        Pixel elevations of this tile [m].
+    dxp, dyp : float
+        Pixel size in x and y, in the units of the grid CRS.
+    refi : int
+        Number of subgrid pixels per cell in each direction.
+    nr_levels : int
+        Number of levels of the tables.
+    yg : np.ndarray
+        Y coordinates of the pixels, used for the pixel size on geographic grids.
+    max_gradient : float
+        Maximum gradient of the volume - level table.
+    is_geographic : bool, optional
+        Whether the grid CRS is geographic, by default False
+    rotation : float, optional
+        Grid rotation [degrees, counter-clockwise from true x], by default 0.0
+
+    Returns
+    -------
+    z_zmean : np.ndarray (nmax, mmax)
+        Mean pixel elevation [m].
+    z_dzbdx, z_dzbdy : np.ndarray (nmax, mmax)
+        Bed slope in true x and y [m/m], positive when the bed rises with x / y.
+    z_volmax_res : np.ndarray (nmax, mmax)
+        Volume under a bed-parallel water surface at the highest residual pixel [m3].
+    z_level_res : np.ndarray (nr_levels, nmax, mmax)
+        Volume - level table on the residual elevation [m].
+    """
+    # Rotation of the grid axes, used to express the bed slope in true x/y
+    cosrot = np.cos(np.deg2rad(rotation))
+    sinrot = np.sin(np.deg2rad(rotation))
+
+    grid_dim = mask.shape
+    z_zmean = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
+    z_dzbdx = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
+    z_dzbdy = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
+    z_volmax_res = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)
+    z_level_res = np.full((nr_levels, *grid_dim), fill_value=np.nan, dtype=np.float32)
+
+    for n in range(mask.shape[0]):  # row
+        for m in range(mask.shape[1]):  # col
+            if mask[n, m] < 1:
+                # Not an active point
+                continue
+
+            nn = int(n * refi)
+            mm = int(m * refi)
+
+            # Compute pixel size in metres
+            if is_geographic:
+                mean_lat = float(np.abs(np.mean(yg[nn : nn + refi, mm : mm + refi])))
+                dxpm = float(dxp * 111111.0 * np.cos(np.pi * mean_lat / 180.0))
+                dypm = float(dyp * 111111.0)
+            else:
+                dxpm = float(dxp)
+                dypm = float(dyp)
+
+            # Mean bed level and slope of the cell (least-squares plane through
+            # the pixels), slope computed along the grid axes and rotated to true
+            # x/y, and the residual elevation z' = z - zmean - zslope
+            zgc = zg[nn : nn + refi, mm : mm + refi]
+            zmean, dzbdm, dzbdn, zres = cell_plane(zgc, dxpm, dypm)
+            z_zmean[n, m] = zmean
+            z_dzbdx[n, m] = dzbdm * cosrot - dzbdn * sinrot
+            z_dzbdy[n, m] = dzbdm * sinrot + dzbdn * cosrot
+
+            # Volume -> residual level table (same construction as z_level, on z').
+            # No lower clamp: residuals are centred on zero.
+            zr, vr, _, _ = subgrid_v_table(
+                zres.flatten(), dxpm, dypm, nr_levels, -1.0e6, max_gradient
+            )
+            z_volmax_res[n, m] = vr[-1]
+            z_level_res[:, n, m] = zr
+
+    return z_zmean, z_dzbdx, z_dzbdy, z_volmax_res, z_level_res

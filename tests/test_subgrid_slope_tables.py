@@ -1,4 +1,4 @@
-"""Tests for the optional slope tables of the quadtree subgrid (``slope_tables``)."""
+"""Tests for the optional slope tables of the subgrid (``slope_tables``), regular and quadtree."""
 
 import numpy as np
 import pytest
@@ -130,3 +130,48 @@ def test_slope_tables_are_optional(quadtree_model):
     assert on["z_level_res"].dims == ("np", "levels")
     # a plane leaves (almost) no residual relief
     assert float(np.abs(on["z_level_res"]).max()) < 0.02
+
+
+def test_slope_tables_regular_grid(model, tmp_path):
+    """Regular grid. Off (default): no slope tables. On: five extra cell variables, and
+    on a tilted plane the slopes are those of the plane in true x/y (the grid of the
+    test model is rotated). The tables are written to and read from the netcdf file."""
+    sx, sy = 0.002, -0.001
+    da = _tilted_plane(model, sx, sy)
+    kwargs = dict(elevation_list=[{"elevation": da}], nr_subgrid_pixels=6, nr_levels=5)
+
+    model.subgrid.create(**kwargs)
+    off = model.subgrid.data.copy(deep=True)
+    for name in SLOPE_VARS:
+        assert name not in off
+
+    model.subgrid.create(slope_tables=True, **kwargs)
+    on = model.subgrid.data.copy(deep=True)
+    active = model.grid.mask.values > 0
+    for name in SLOPE_VARS:
+        assert name in on
+        assert np.all(np.isfinite(on[name].values[..., active]))
+    # the standard tables are the same with and without the slope tables
+    for name in STANDARD_VARS + ["u_zmin", "u_havg", "v_nrep"]:
+        np.testing.assert_array_equal(on[name].values, off[name].values)
+
+    assert abs(model.grid.rotation) > 1.0
+    # (tolerance: the plane is resampled from a 20 m raster to the rotated pixels)
+    np.testing.assert_allclose(on["z_dzbdx"].values[active], sx, rtol=0.05)
+    np.testing.assert_allclose(on["z_dzbdy"].values[active], sy, rtol=0.05)
+    # a plane leaves (almost) no residual relief
+    assert float(np.abs(on["z_level_res"].values[:, active]).max()) < 0.02
+
+    # written for the active cells, and read back unchanged
+    fn = str(tmp_path / "sfincs_subgrid.nc")
+    model.subgrid.write_netcdf(fn)
+    with xr.open_dataset(fn) as ds:
+        for name in SLOPE_VARS:
+            assert name in ds
+        assert ds["z_dzbdx"].dims == ("np",)
+        assert set(ds["z_level_res"].dims) == {"np", "levels"}
+    model.subgrid.read_netcdf(fn)
+    for name in SLOPE_VARS:
+        np.testing.assert_array_equal(
+            model.subgrid.data[name].values[..., active], on[name].values[..., active]
+        )
