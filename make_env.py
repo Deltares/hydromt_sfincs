@@ -89,9 +89,10 @@ for dep in deps_to_install:
     if any([dep.startswith(pypi_dep) for pypi_dep in deps_not_in_conda]):
         pip_deps.append(dep)
     else:
-        conda_deps.append(dep)
+        # Notebook plotting does not need the Qt backend pulled in by matplotlib.
+        conda_deps.append("matplotlib-base" if dep == "matplotlib" else dep)
 if args.py_version is not None:
-    conda_deps.append(f"python~={args.py_version}.0")
+    conda_deps.append(f"python={args.py_version}")
 
 # add pip as a conda dependency if we have pip deps
 if len(pip_deps) > 0:
