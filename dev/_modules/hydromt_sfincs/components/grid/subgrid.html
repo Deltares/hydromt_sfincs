@@ -803,12 +803,20 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hydromt.model.components</span><span class="w"> </span><span class="kn">import</span> <span class="n">ModelComponent</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hydromt_sfincs</span><span class="w"> </span><span class="kn">import</span> <span class="n">utils</span><span class="p">,</span> <span class="n">workflows</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">hydromt_sfincs.workflows.subgrid</span><span class="w"> </span><span class="kn">import</span> <span class="n">subgrid_v_table</span><span class="p">,</span> <span class="n">subgrid_q_table</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hydromt_sfincs.workflows.subgrid</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">cell_plane</span><span class="p">,</span>
+    <span class="n">subgrid_q_table</span><span class="p">,</span>
+    <span class="n">subgrid_v_table</span><span class="p">,</span>
+<span class="p">)</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">hydromt_sfincs.sfincs</span><span class="w"> </span><span class="kn">import</span> <span class="n">SfincsModel</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="sa">f</span><span class="s2">"hydromt.</span><span class="si">{</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+<span class="c1"># Optional tables with the mean bed plane of each cell (``slope_tables``)</span>
+<span class="n">SLOPE_VARS_2D</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"z_zmean"</span><span class="p">,</span> <span class="s2">"z_dzbdx"</span><span class="p">,</span> <span class="s2">"z_dzbdy"</span><span class="p">,</span> <span class="s2">"z_volmax_res"</span><span class="p">]</span>
+<span class="n">SLOPE_VARS_3D</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"z_level_res"</span><span class="p">]</span>
 
 
 <div class="viewcode-block" id="SfincsSubgridTable">
@@ -976,6 +984,23 @@ window.runMermaid = runMermaid;</script>
                 <span class="bp">self</span><span class="o">.</span><span class="n">z_level</span><span class="p">[</span><span class="n">ilevel</span><span class="p">,</span> <span class="n">active_cells</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">active_cells</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="s2">"z_level"</span><span class="p">][</span>
                     <span class="n">ilevel</span>
                 <span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
+
+            <span class="c1"># optional tables with the mean bed plane of each cell</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_clear_slope_tables</span><span class="p">()</span>
+            <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">var</span> <span class="ow">in</span> <span class="n">ds</span> <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">SLOPE_VARS_2D</span> <span class="o">+</span> <span class="n">SLOPE_VARS_3D</span><span class="p">):</span>
+                <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">SLOPE_VARS_2D</span><span class="p">:</span>
+                    <span class="n">array</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+                    <span class="n">array</span><span class="p">[</span><span class="n">active_cells</span><span class="p">]</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
+                    <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">array</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">SLOPE_VARS_3D</span><span class="p">:</span>
+                    <span class="n">array</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
+                        <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nr_levels</span><span class="p">,</span> <span class="o">*</span><span class="n">grid_dim</span><span class="p">),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span>
+                    <span class="p">)</span>
+                    <span class="k">for</span> <span class="n">ilevel</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">nr_levels</span><span class="p">):</span>
+                        <span class="n">array</span><span class="p">[</span><span class="n">ilevel</span><span class="p">,</span> <span class="n">active_cells</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">active_cells</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="n">var</span><span class="p">][</span>
+                            <span class="n">ilevel</span>
+                        <span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
+                    <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">array</span><span class="p">)</span>
 
             <span class="c1"># now use index_mu1 and index_nu1 to put the values of the active cells in the new dataset</span>
             <span class="n">var_list</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"zmin"</span><span class="p">,</span> <span class="s2">"zmax"</span><span class="p">,</span> <span class="s2">"ffit"</span><span class="p">,</span> <span class="s2">"navg"</span><span class="p">]</span>
@@ -1215,6 +1240,18 @@ window.runMermaid = runMermaid;</script>
             <span class="n">z_level</span><span class="p">[</span><span class="n">ilevel</span><span class="p">]</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="s2">"z_level"</span><span class="p">][</span><span class="n">ilevel</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">flatten</span><span class="p">()[</span><span class="n">active_cells</span><span class="p">]</span>
         <span class="n">ds_new</span><span class="p">[</span><span class="s2">"z_level"</span><span class="p">]</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">DataArray</span><span class="p">(</span><span class="n">z_level</span><span class="p">,</span> <span class="n">dims</span><span class="o">=</span><span class="p">(</span><span class="s2">"levels"</span><span class="p">,</span> <span class="s2">"np"</span><span class="p">))</span>
 
+        <span class="c1"># optional tables with the mean bed plane of each cell</span>
+        <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">var</span> <span class="ow">in</span> <span class="n">ds</span> <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">SLOPE_VARS_2D</span> <span class="o">+</span> <span class="n">SLOPE_VARS_3D</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">SLOPE_VARS_2D</span><span class="p">:</span>
+                <span class="n">ds_new</span><span class="p">[</span><span class="n">var</span><span class="p">]</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">DataArray</span><span class="p">(</span>
+                    <span class="n">ds</span><span class="p">[</span><span class="n">var</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">flatten</span><span class="p">()[</span><span class="n">active_cells</span><span class="p">],</span> <span class="n">dims</span><span class="o">=</span><span class="p">(</span><span class="s2">"np"</span><span class="p">)</span>
+                <span class="p">)</span>
+            <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">SLOPE_VARS_3D</span><span class="p">:</span>
+                <span class="n">z_var</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">nr_levels</span><span class="p">,</span> <span class="n">nr_z_points</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+                <span class="k">for</span> <span class="n">ilevel</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">nr_levels</span><span class="p">):</span>
+                    <span class="n">z_var</span><span class="p">[</span><span class="n">ilevel</span><span class="p">]</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="n">var</span><span class="p">][</span><span class="n">ilevel</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">flatten</span><span class="p">()[</span><span class="n">active_cells</span><span class="p">]</span>
+                <span class="n">ds_new</span><span class="p">[</span><span class="n">var</span><span class="p">]</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">DataArray</span><span class="p">(</span><span class="n">z_var</span><span class="p">,</span> <span class="n">dims</span><span class="o">=</span><span class="p">(</span><span class="s2">"levels"</span><span class="p">,</span> <span class="s2">"np"</span><span class="p">))</span>
+
         <span class="c1"># u and v points</span>
         <span class="n">var_list</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"zmin"</span><span class="p">,</span> <span class="s2">"zmax"</span><span class="p">,</span> <span class="s2">"ffit"</span><span class="p">,</span> <span class="s2">"navg"</span><span class="p">]</span>
         <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">var_list</span><span class="p">:</span>
@@ -1328,13 +1365,13 @@ window.runMermaid = runMermaid;</script>
         <span class="n">max_gradient</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">99999.0</span><span class="p">,</span>
         <span class="n">z_minimum</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="o">-</span><span class="mf">99999.0</span><span class="p">,</span>
         <span class="n">huthresh</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
-        <span class="n">q_table_option</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">2</span><span class="p">,</span>
         <span class="n">weight_option</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"min"</span><span class="p">,</span>
         <span class="n">manning_land</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.04</span><span class="p">,</span>
         <span class="n">manning_sea</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.02</span><span class="p">,</span>
         <span class="n">rgh_lev_land</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
         <span class="n">write_dep_tif</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">write_man_tif</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">slope_tables</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Create method for subgrid tables based on a list of</span>
 <span class="sd">        elevation and Manning's roughness datasets.</span>
@@ -1428,18 +1465,16 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            Minimum depth in the subgrid tables, by default -99999.0</span>
 <span class="sd">        huthresh : float, optional</span>
 <span class="sd">            Threshold depth in SFINCS model, by default 0.01 m</span>
-<span class="sd">        q_table_option : int, optional</span>
-<span class="sd">            Option for the computation of the representative roughness and conveyance depth at u/v points, by default 2.</span>
-<span class="sd">            1: "old" weighting method, compliant with SFINCS &lt; v2.1.1, taking the avarage of the adjacent cells</span>
-<span class="sd">            2: "improved" weighting method, recommended for SFINCS &gt;= v2.1.1, that takes into account the wet fractions of the adjacent cells</span>
 <span class="sd">        weight_option : str, optional</span>
 <span class="sd">            Weighting of the two halves (adjacent cells) of the u/v control volume in the</span>
 <span class="sd">            conveyance at u/v points, by default "min":</span>
 <span class="sd">            "min": conveyance of the half with the smallest flux q;</span>
-<span class="sd">            "mean": blend from "min" to the whole u/v box, weighted by the wet fractions</span>
-<span class="sd">            of both halves (q_table_option 2 only);</span>
-<span class="sd">            "all": average over the whole u/v box at every level, without distinguishing</span>
-<span class="sd">            the halves; overrides q_table_option.</span>
+<span class="sd">            "min-mean": blend from "min" to the whole u/v box, weighted by the wet</span>
+<span class="sd">            fractions of both halves;</span>
+<span class="sd">            "mean": average over the whole u/v box at every level, without distinguishing</span>
+<span class="sd">            the halves. The conveyance depth is capped at the</span>
+<span class="sd">            head over the face bed (the lowest pixel of the shallower half), so it starts</span>
+<span class="sd">            at huthresh in the lowest level.</span>
 <span class="sd">        manning_land, manning_sea : float, optional</span>
 <span class="sd">            Constant manning roughness values for land and sea, by default 0.04 and 0.02 s.m-1/3</span>
 <span class="sd">            Note that these values are only used when no Manning's n datasets are provided,</span>
@@ -1452,6 +1487,11 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            These files are not used by SFINCS, but can be used for visualisation and</span>
 <span class="sd">            downscaling of the floodmaps. Unlinke the SFINCS files it is written</span>
 <span class="sd">            to disk at execution of this method. By default False</span>
+<span class="sd">        slope_tables : bool, optional</span>
+<span class="sd">            Also write the mean bed plane of each cell (z_zmean, z_dzbdx, z_dzbdy)</span>
+<span class="sd">            and a volume-level table on the residual elevation (z_level_res,</span>
+<span class="sd">            z_volmax_res), as used by slope-driven flow in SFINCS and by slope-based</span>
+<span class="sd">            flood mapping. Only written to netcdf subgrid files. By default False</span>
 <span class="sd">        """</span>
 
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">grid</span><span class="o">.</span><span class="n">mask</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">crs</span><span class="o">.</span><span class="n">is_geographic</span><span class="p">:</span>
@@ -1486,14 +1526,9 @@ window.runMermaid = runMermaid;</script>
             <span class="p">)</span>
             <span class="n">nr_levels</span> <span class="o">=</span> <span class="n">nbins</span>
 
-        <span class="k">if</span> <span class="n">weight_option</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"min"</span><span class="p">,</span> <span class="s2">"mean"</span><span class="p">,</span> <span class="s2">"all"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">weight_option</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"min"</span><span class="p">,</span> <span class="s2">"min-mean"</span><span class="p">,</span> <span class="s2">"mean"</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"weight_option must be 'min', 'mean' or 'all', got '</span><span class="si">{</span><span class="n">weight_option</span><span class="si">}</span><span class="s2">'"</span>
-            <span class="p">)</span>
-
-        <span class="k">if</span> <span class="n">q_table_option</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">max_gradient</span> <span class="o">&gt;</span> <span class="mf">20.0</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="s2">"For the old q_table_option, a max_gradient of 5.0 is recommended to improve numerical stability"</span>
+                <span class="sa">f</span><span class="s2">"weight_option must be 'min', 'min-mean' or 'mean', got '</span><span class="si">{</span><span class="n">weight_option</span><span class="si">}</span><span class="s2">'"</span>
             <span class="p">)</span>
 
         <span class="c1"># get the mask from the model</span>
@@ -1554,11 +1589,28 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># Z points</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">z_zmin</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">z_zmax</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
-        <span class="c1"># self.z_zmean = np.full(grid_dim, fill_value=np.nan, dtype=np.float32)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">z_volmax</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">z_level</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
             <span class="p">(</span><span class="n">nr_levels</span><span class="p">,</span> <span class="o">*</span><span class="n">grid_dim</span><span class="p">),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span>
         <span class="p">)</span>
+
+        <span class="c1"># Optional: mean bed plane of each cell and residual volume-level table</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_clear_slope_tables</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">slope_tables</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">SLOPE_VARS_2D</span><span class="p">:</span>
+                <span class="nb">setattr</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="p">,</span> <span class="n">var</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+                <span class="p">)</span>
+            <span class="k">for</span> <span class="n">var</span> <span class="ow">in</span> <span class="n">SLOPE_VARS_3D</span><span class="p">:</span>
+                <span class="nb">setattr</span><span class="p">(</span>
+                    <span class="bp">self</span><span class="p">,</span>
+                    <span class="n">var</span><span class="p">,</span>
+                    <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span>
+                        <span class="p">(</span><span class="n">nr_levels</span><span class="p">,</span> <span class="o">*</span><span class="n">grid_dim</span><span class="p">),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span>
+                    <span class="p">),</span>
+                <span class="p">)</span>
+            <span class="c1"># grid rotation (degrees, counter-clockwise from true x)</span>
+            <span class="n">rotation</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">grid</span><span class="o">.</span><span class="n">rotation</span> <span class="ow">or</span> <span class="mf">0.0</span><span class="p">)</span>
 
         <span class="c1"># U points</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">u_zmin</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
@@ -1634,7 +1686,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">ib</span> <span class="o">+=</span> <span class="mi">1</span>
                 <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"block </span><span class="si">{</span><span class="n">ib</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">nrbn</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">nrbm</span><span class="si">}</span><span class="s2"> -- "</span>
-                    <span class="sa">f</span><span class="s2">"col </span><span class="si">{</span><span class="n">bm0</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">bm1</span><span class="o">-</span><span class="mi">1</span><span class="si">}</span><span class="s2"> | row </span><span class="si">{</span><span class="n">bn0</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">bn1</span><span class="o">-</span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span>
+                    <span class="sa">f</span><span class="s2">"col </span><span class="si">{</span><span class="n">bm0</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">bm1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2"> | row </span><span class="si">{</span><span class="n">bn0</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">bn1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">"</span>
                 <span class="p">)</span>
 
                 <span class="c1"># calculate transform and shape of block at cell and subgrid level</span>
@@ -1781,10 +1833,29 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">yg</span><span class="p">,</span>
                     <span class="n">max_gradient</span><span class="p">,</span>
                     <span class="n">huthresh</span><span class="p">,</span>
-                    <span class="n">q_table_option</span><span class="p">,</span>
                     <span class="n">weight_option</span><span class="p">,</span>
                     <span class="n">da_mask</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">crs</span><span class="o">.</span><span class="n">is_geographic</span><span class="p">,</span>
                 <span class="p">)</span>
+
+                <span class="k">if</span> <span class="n">slope_tables</span><span class="p">:</span>
+                    <span class="p">(</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">z_zmean</span><span class="p">[</span><span class="n">sn</span><span class="p">,</span> <span class="n">sm</span><span class="p">],</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">z_dzbdx</span><span class="p">[</span><span class="n">sn</span><span class="p">,</span> <span class="n">sm</span><span class="p">],</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">z_dzbdy</span><span class="p">[</span><span class="n">sn</span><span class="p">,</span> <span class="n">sm</span><span class="p">],</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">z_volmax_res</span><span class="p">[</span><span class="n">sn</span><span class="p">,</span> <span class="n">sm</span><span class="p">],</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">z_level_res</span><span class="p">[:,</span> <span class="n">sn</span><span class="p">,</span> <span class="n">sm</span><span class="p">],</span>
+                    <span class="p">)</span> <span class="o">=</span> <span class="n">process_tile_regular_planes</span><span class="p">(</span>
+                        <span class="n">da_mask_block</span><span class="o">.</span><span class="n">values</span><span class="p">,</span>
+                        <span class="n">da_dep</span><span class="o">.</span><span class="n">values</span><span class="p">,</span>
+                        <span class="n">dxp</span><span class="p">,</span>
+                        <span class="n">dyp</span><span class="p">,</span>
+                        <span class="n">refi</span><span class="p">,</span>
+                        <span class="n">nr_levels</span><span class="p">,</span>
+                        <span class="n">yg</span><span class="p">,</span>
+                        <span class="n">max_gradient</span><span class="p">,</span>
+                        <span class="n">da_mask</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">crs</span><span class="o">.</span><span class="n">is_geographic</span><span class="p">,</span>
+                        <span class="n">rotation</span><span class="p">,</span>
+                    <span class="p">)</span>
 
                 <span class="k">del</span> <span class="n">da_mask_block</span><span class="p">,</span> <span class="n">da_dep</span><span class="p">,</span> <span class="n">da_man</span>
                 <span class="n">gc</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
@@ -1848,14 +1919,20 @@ window.runMermaid = runMermaid;</script>
             <span class="p">]</span>
 
         <span class="c1"># 2D arrays</span>
-        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">zlst2</span> <span class="o">+</span> <span class="n">uvlst2</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">zlst2</span> <span class="o">+</span> <span class="n">uvlst2</span> <span class="o">+</span> <span class="n">SLOPE_VARS_2D</span><span class="p">:</span>
             <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
                 <span class="n">ds_sbg</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">Variable</span><span class="p">(</span><span class="n">dims</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
         <span class="c1"># 3D arrays</span>
-        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">lst3</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">lst3</span> <span class="o">+</span> <span class="n">SLOPE_VARS_3D</span><span class="p">:</span>
             <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
                 <span class="n">ds_sbg</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">Variable</span><span class="p">((</span><span class="s2">"levels"</span><span class="p">,</span> <span class="o">*</span><span class="n">dims</span><span class="p">),</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">ds_sbg</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_clear_slope_tables</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Remove the optional slope tables of an earlier create or read."""</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">SLOPE_VARS_2D</span> <span class="o">+</span> <span class="n">SLOPE_VARS_3D</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
+                <span class="nb">delattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">from_xarray</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ds_sbg</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Convert xarray dataset to subgrid class."""</span>
@@ -1876,7 +1953,6 @@ window.runMermaid = runMermaid;</script>
     <span class="n">yg</span><span class="p">,</span>
     <span class="n">max_gradient</span><span class="p">,</span>
     <span class="n">huthresh</span><span class="p">,</span>
-    <span class="n">q_table_option</span><span class="p">,</span>
     <span class="n">weight_option</span><span class="p">,</span>
     <span class="n">is_geographic</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <span class="p">):</span>
@@ -1949,7 +2025,6 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">manning</span><span class="o">.</span><span class="n">flatten</span><span class="p">(),</span>
                 <span class="n">nr_levels</span><span class="p">,</span>
                 <span class="n">huthresh</span><span class="p">,</span>
-                <span class="n">q_table_option</span><span class="p">,</span>
                 <span class="n">weight_option</span><span class="o">=</span><span class="n">weight_option</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="n">u_zmin</span><span class="p">[</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">zmin</span>
@@ -1970,7 +2045,6 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">manning</span><span class="o">.</span><span class="n">flatten</span><span class="p">(),</span>
                 <span class="n">nr_levels</span><span class="p">,</span>
                 <span class="n">huthresh</span><span class="p">,</span>
-                <span class="n">q_table_option</span><span class="p">,</span>
                 <span class="n">weight_option</span><span class="o">=</span><span class="n">weight_option</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="n">v_zmin</span><span class="p">[</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">zmin</span>
@@ -2001,6 +2075,107 @@ window.runMermaid = runMermaid;</script>
         <span class="n">v_ffit</span><span class="p">,</span>
         <span class="n">v_navg</span><span class="p">,</span>
     <span class="p">)</span>
+
+
+<span class="nd">@njit</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">process_tile_regular_planes</span><span class="p">(</span>
+    <span class="n">mask</span><span class="p">,</span>
+    <span class="n">zg</span><span class="p">,</span>
+    <span class="n">dxp</span><span class="p">,</span>
+    <span class="n">dyp</span><span class="p">,</span>
+    <span class="n">refi</span><span class="p">,</span>
+    <span class="n">nr_levels</span><span class="p">,</span>
+    <span class="n">yg</span><span class="p">,</span>
+    <span class="n">max_gradient</span><span class="p">,</span>
+    <span class="n">is_geographic</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">rotation</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Calculate the mean bed plane and residual volume table for a single tile.</span>
+
+<span class="sd">    Optional tables (``slope_tables``), in addition to those of</span>
+<span class="sd">    ``process_tile_regular``: per cell the mean bed level, the mean bed slope in</span>
+<span class="sd">    true x and y, and a volume - level table on the residual elevation (the</span>
+<span class="sd">    pixel elevations minus the mean bed plane).</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    mask : np.ndarray (nmax, mmax)</span>
+<span class="sd">        Mask of the cells in this tile; cells with mask &lt; 1 are skipped.</span>
+<span class="sd">    zg : np.ndarray</span>
+<span class="sd">        Pixel elevations of this tile [m].</span>
+<span class="sd">    dxp, dyp : float</span>
+<span class="sd">        Pixel size in x and y, in the units of the grid CRS.</span>
+<span class="sd">    refi : int</span>
+<span class="sd">        Number of subgrid pixels per cell in each direction.</span>
+<span class="sd">    nr_levels : int</span>
+<span class="sd">        Number of levels of the tables.</span>
+<span class="sd">    yg : np.ndarray</span>
+<span class="sd">        Y coordinates of the pixels, used for the pixel size on geographic grids.</span>
+<span class="sd">    max_gradient : float</span>
+<span class="sd">        Maximum gradient of the volume - level table.</span>
+<span class="sd">    is_geographic : bool, optional</span>
+<span class="sd">        Whether the grid CRS is geographic, by default False</span>
+<span class="sd">    rotation : float, optional</span>
+<span class="sd">        Grid rotation [degrees, counter-clockwise from true x], by default 0.0</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    z_zmean : np.ndarray (nmax, mmax)</span>
+<span class="sd">        Mean pixel elevation [m].</span>
+<span class="sd">    z_dzbdx, z_dzbdy : np.ndarray (nmax, mmax)</span>
+<span class="sd">        Bed slope in true x and y [m/m], positive when the bed rises with x / y.</span>
+<span class="sd">    z_volmax_res : np.ndarray (nmax, mmax)</span>
+<span class="sd">        Volume under a bed-parallel water surface at the highest residual pixel [m3].</span>
+<span class="sd">    z_level_res : np.ndarray (nr_levels, nmax, mmax)</span>
+<span class="sd">        Volume - level table on the residual elevation [m].</span>
+<span class="sd">    """</span>
+    <span class="c1"># Rotation of the grid axes, used to express the bed slope in true x/y</span>
+    <span class="n">cosrot</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">deg2rad</span><span class="p">(</span><span class="n">rotation</span><span class="p">))</span>
+    <span class="n">sinrot</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">deg2rad</span><span class="p">(</span><span class="n">rotation</span><span class="p">))</span>
+
+    <span class="n">grid_dim</span> <span class="o">=</span> <span class="n">mask</span><span class="o">.</span><span class="n">shape</span>
+    <span class="n">z_zmean</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+    <span class="n">z_dzbdx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+    <span class="n">z_dzbdy</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+    <span class="n">z_volmax_res</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">grid_dim</span><span class="p">,</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+    <span class="n">z_level_res</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">((</span><span class="n">nr_levels</span><span class="p">,</span> <span class="o">*</span><span class="n">grid_dim</span><span class="p">),</span> <span class="n">fill_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+
+    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">mask</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]):</span>  <span class="c1"># row</span>
+        <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">mask</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>  <span class="c1"># col</span>
+            <span class="k">if</span> <span class="n">mask</span><span class="p">[</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="c1"># Not an active point</span>
+                <span class="k">continue</span>
+
+            <span class="n">nn</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">n</span> <span class="o">*</span> <span class="n">refi</span><span class="p">)</span>
+            <span class="n">mm</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">m</span> <span class="o">*</span> <span class="n">refi</span><span class="p">)</span>
+
+            <span class="c1"># Compute pixel size in metres</span>
+            <span class="k">if</span> <span class="n">is_geographic</span><span class="p">:</span>
+                <span class="n">mean_lat</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">yg</span><span class="p">[</span><span class="n">nn</span> <span class="p">:</span> <span class="n">nn</span> <span class="o">+</span> <span class="n">refi</span><span class="p">,</span> <span class="n">mm</span> <span class="p">:</span> <span class="n">mm</span> <span class="o">+</span> <span class="n">refi</span><span class="p">])))</span>
+                <span class="n">dxpm</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">dxp</span> <span class="o">*</span> <span class="mf">111111.0</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">mean_lat</span> <span class="o">/</span> <span class="mf">180.0</span><span class="p">))</span>
+                <span class="n">dypm</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">dyp</span> <span class="o">*</span> <span class="mf">111111.0</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">dxpm</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">dxp</span><span class="p">)</span>
+                <span class="n">dypm</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">dyp</span><span class="p">)</span>
+
+            <span class="c1"># Mean bed level and slope of the cell (least-squares plane through</span>
+            <span class="c1"># the pixels), slope computed along the grid axes and rotated to true</span>
+            <span class="c1"># x/y, and the residual elevation z' = z - zmean - zslope</span>
+            <span class="n">zgc</span> <span class="o">=</span> <span class="n">zg</span><span class="p">[</span><span class="n">nn</span> <span class="p">:</span> <span class="n">nn</span> <span class="o">+</span> <span class="n">refi</span><span class="p">,</span> <span class="n">mm</span> <span class="p">:</span> <span class="n">mm</span> <span class="o">+</span> <span class="n">refi</span><span class="p">]</span>
+            <span class="n">zmean</span><span class="p">,</span> <span class="n">dzbdm</span><span class="p">,</span> <span class="n">dzbdn</span><span class="p">,</span> <span class="n">zres</span> <span class="o">=</span> <span class="n">cell_plane</span><span class="p">(</span><span class="n">zgc</span><span class="p">,</span> <span class="n">dxpm</span><span class="p">,</span> <span class="n">dypm</span><span class="p">)</span>
+            <span class="n">z_zmean</span><span class="p">[</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">zmean</span>
+            <span class="n">z_dzbdx</span><span class="p">[</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">dzbdm</span> <span class="o">*</span> <span class="n">cosrot</span> <span class="o">-</span> <span class="n">dzbdn</span> <span class="o">*</span> <span class="n">sinrot</span>
+            <span class="n">z_dzbdy</span><span class="p">[</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">dzbdm</span> <span class="o">*</span> <span class="n">sinrot</span> <span class="o">+</span> <span class="n">dzbdn</span> <span class="o">*</span> <span class="n">cosrot</span>
+
+            <span class="c1"># Volume -&gt; residual level table (same construction as z_level, on z').</span>
+            <span class="c1"># No lower clamp: residuals are centred on zero.</span>
+            <span class="n">zr</span><span class="p">,</span> <span class="n">vr</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">subgrid_v_table</span><span class="p">(</span>
+                <span class="n">zres</span><span class="o">.</span><span class="n">flatten</span><span class="p">(),</span> <span class="n">dxpm</span><span class="p">,</span> <span class="n">dypm</span><span class="p">,</span> <span class="n">nr_levels</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0e6</span><span class="p">,</span> <span class="n">max_gradient</span>
+            <span class="p">)</span>
+            <span class="n">z_volmax_res</span><span class="p">[</span><span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">vr</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+            <span class="n">z_level_res</span><span class="p">[:,</span> <span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">zr</span>
+
+    <span class="k">return</span> <span class="n">z_zmean</span><span class="p">,</span> <span class="n">z_dzbdx</span><span class="p">,</span> <span class="n">z_dzbdy</span><span class="p">,</span> <span class="n">z_volmax_res</span><span class="p">,</span> <span class="n">z_level_res</span>
 </pre></div>
 
                 </article>

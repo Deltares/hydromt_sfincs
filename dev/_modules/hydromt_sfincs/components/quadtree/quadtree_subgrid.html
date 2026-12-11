@@ -841,10 +841,13 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="SfincsQuadtreeSubgridTable.read">
 <a class="viewcode-back" href="../../../../_generated/hydromt_sfincs.components.quadtree.SfincsQuadtreeSubgridTable.read.html#hydromt_sfincs.components.quadtree.SfincsQuadtreeSubgridTable.read">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">read</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">filename</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Read SFINCS subgrid table (``*.nc``) file for Quadree grid</span>
+<span class="w">        </span><span class="sd">"""Read SFINCS subgrid table (``*.nc``) file for quadtree grid.</span>
 
-<span class="sd">        Args:</span>
-<span class="sd">            filename (str | Path, optional): File name to read. Defaults to None.</span>
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        filename : str or Path, optional</span>
+<span class="sd">            File name to read, by default None (the ``sbgfile`` of the model</span>
+<span class="sd">            configuration).</span>
 <span class="sd">        """</span>
 
         <span class="c1"># First check whether this model uses a quadtree grid</span>
@@ -878,10 +881,13 @@ window.runMermaid = runMermaid;</script>
 <div class="viewcode-block" id="SfincsQuadtreeSubgridTable.write">
 <a class="viewcode-back" href="../../../../_generated/hydromt_sfincs.components.quadtree.SfincsQuadtreeSubgridTable.write.html#hydromt_sfincs.components.quadtree.SfincsQuadtreeSubgridTable.write">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">filename</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Write SFINCS subgrid table (``*.sbg``) file for Quadree grid</span>
+<span class="w">        </span><span class="sd">"""Write SFINCS subgrid table (``*.nc``) file for quadtree grid.</span>
 
-<span class="sd">        Args:</span>
-<span class="sd">            filename (str | Path, optional): File name to write. Defaults to None.</span>
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        filename : str or Path, optional</span>
+<span class="sd">            File name to write, by default None (the ``sbgfile`` of the model</span>
+<span class="sd">            configuration, or ``sfincs_subgrid.nc`` if that is not set).</span>
 <span class="sd">        """</span>
 
         <span class="c1"># Check that data is not empty</span>
@@ -926,29 +932,76 @@ window.runMermaid = runMermaid;</script>
         <span class="n">interp_method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"linear"</span><span class="p">,</span>
         <span class="n">quiet</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
         <span class="n">progress_bar</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">slope_tables</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">):</span>
-<span class="w">        </span><span class="sd">"""Build SFINCS subgrid table for quadtree grid</span>
+<span class="w">        </span><span class="sd">"""Build SFINCS subgrid table for quadtree grid.</span>
 
-<span class="sd">        Args:</span>
-<span class="sd">            elevation_list (list): List of bathymetry data sets</span>
-<span class="sd">            roughness_list (list): List of roughness data sets</span>
-<span class="sd">            river_list (list): List of river data sets</span>
-<span class="sd">            manning_land (float, optional): Manning's n value for land. Defaults to 0.04.</span>
-<span class="sd">            manning_water (float, optional): Manning's n value for water. Defaults to 0.020.</span>
-<span class="sd">            manning_level (float, optional): Manning's n value for level. Defaults to 1.0.</span>
-<span class="sd">            nr_levels (int, optional): Number of levels in the quadtree. Defaults to 10.</span>
-<span class="sd">            nr_subgrid_pixels (int, optional): Number of pixels in the subgrid. Defaults to 20.</span>
-<span class="sd">            nrmax (int, optional): Maximum number of points per cell. Defaults to 2000.</span>
-<span class="sd">            max_gradient (float, optional): Maximum gradient. Defaults to 999.0.</span>
-<span class="sd">            depth_factor (float, optional): Depth factor. Defaults to 1.0.</span>
-<span class="sd">            huthresh (float, optional): Huthresh. Defaults to 0.01.</span>
-<span class="sd">            zmin (float, optional): Minimum elevation. Defaults to -999999.0.</span>
-<span class="sd">            zmax (float, optional): Maximum elevation. Defaults to 999999.0.</span>
-<span class="sd">            weight_option (str, optional): Weighting of the two halves of the u/v control volume: "min", "mean", or "all". Defaults to "min".</span>
-<span class="sd">            buffer_cells (int, optional): Number of buffer cells. Defaults to 0.</span>
-<span class="sd">            interp_method (str, optional): Interpolation method for buffer cells. Defaults to "linear".</span>
-<span class="sd">            quiet (bool, optional): Quiet mode. Defaults to False.</span>
-<span class="sd">            progress_bar (tqdm, optional): Progress bar. Defaults to None.</span>
+<span class="sd">        Parameters</span>
+<span class="sd">        ----------</span>
+<span class="sd">        elevation_list : List[dict]</span>
+<span class="sd">            List of dictionaries with topobathy data, see</span>
+<span class="sd">            :py:meth:`~hydromt_sfincs.components.grid.subgrid.SfincsSubgridTable.create`.</span>
+<span class="sd">        roughness_list : List[dict], optional</span>
+<span class="sd">            List of dictionaries with Manning's n datasets, see</span>
+<span class="sd">            :py:meth:`~hydromt_sfincs.components.grid.subgrid.SfincsSubgridTable.create`.</span>
+<span class="sd">        river_list : List[dict], optional</span>
+<span class="sd">            List of dictionaries with river datasets, see</span>
+<span class="sd">            :py:meth:`~hydromt_sfincs.components.grid.subgrid.SfincsSubgridTable.create`.</span>
+<span class="sd">        manning_land, manning_water : float, optional</span>
+<span class="sd">            Constant Manning roughness values for land and water, by default 0.04</span>
+<span class="sd">            and 0.02 s.m-1/3. Only used where no Manning's n dataset is provided,</span>
+<span class="sd">            or to fill its nodata values.</span>
+<span class="sd">        manning_level : float, optional</span>
+<span class="sd">            Elevation level to distinguish land and water roughness, by default 1.0 m</span>
+<span class="sd">        nr_levels : int, optional</span>
+<span class="sd">            Number of levels to describe hypsometry, by default 10</span>
+<span class="sd">        nr_subgrid_pixels : int, optional</span>
+<span class="sd">            Number of subgrid pixels per computational cell, by default 20.</span>
+<span class="sd">            Note that this value must be a multiple of 2.</span>
+<span class="sd">        nrmax : int, optional</span>
+<span class="sd">            Maximum number of cells per subgrid-block, by default 2000.</span>
+<span class="sd">            These blocks are used to prevent memory issues while working with</span>
+<span class="sd">            large datasets.</span>
+<span class="sd">        max_gradient : float, optional</span>
+<span class="sd">            If slope in hypsometry exceeds this value, then smoothing is applied,</span>
+<span class="sd">            to prevent numerical stability problems, by default 999.0</span>
+<span class="sd">        depth_factor : float, optional</span>
+<span class="sd">            Factor by which the pixel elevations are multiplied, by default 1.0</span>
+<span class="sd">        huthresh : float, optional</span>
+<span class="sd">            Threshold depth in SFINCS model, by default 0.01 m</span>
+<span class="sd">        zmin, zmax : float, optional</span>
+<span class="sd">            Minimum and maximum elevation: pixel elevations are limited to this</span>
+<span class="sd">            range, by default -999999.0 and 999999.0 m</span>
+<span class="sd">        write_dep_tif, write_man_tif : bool, optional</span>
+<span class="sd">            Write geotiff of the merged topobathy / roughness data on the subgrid</span>
+<span class="sd">            resolution to the ``subgrid`` folder of the model, by default True</span>
+<span class="sd">            and False</span>
+<span class="sd">        weight_option : str, optional</span>
+<span class="sd">            Weighting of the two halves (adjacent cells) of the u/v control volume</span>
+<span class="sd">            in the conveyance at u/v points, by default "min":</span>
+<span class="sd">            "min": conveyance of the half with the smallest flux q;</span>
+<span class="sd">            "min-mean": blend from "min" to the whole u/v box, weighted by the wet</span>
+<span class="sd">            fractions of both halves;</span>
+<span class="sd">            "mean": average over the whole u/v box at every level, without</span>
+<span class="sd">            distinguishing the halves. The conveyance depth is capped at the head</span>
+<span class="sd">            over the face bed (the lowest pixel of the shallower half), so it</span>
+<span class="sd">            starts at huthresh in the lowest level.</span>
+<span class="sd">        buffer_cells : int, optional</span>
+<span class="sd">            Number of cells between datasets to ensure smooth transition of bed</span>
+<span class="sd">            levels, by default 0</span>
+<span class="sd">        interp_method : str, optional</span>
+<span class="sd">            Interpolation method used when merging the datasets, by default</span>
+<span class="sd">            "linear"</span>
+<span class="sd">        quiet : bool, optional</span>
+<span class="sd">            Do not log progress messages, by default False</span>
+<span class="sd">        progress_bar : object, optional</span>
+<span class="sd">            Progress bar of a graphical user interface, updated per block,</span>
+<span class="sd">            by default None</span>
+<span class="sd">        slope_tables : bool, optional</span>
+<span class="sd">            Also write the mean bed plane of each cell (z_zmean, z_dzbdx,</span>
+<span class="sd">            z_dzbdy) and a volume-level table on the residual elevation</span>
+<span class="sd">            (z_level_res, z_volmax_res), as used by slope-based flood mapping,</span>
+<span class="sd">            by default False</span>
 <span class="sd">        """</span>
 
         <span class="n">highres_dir</span> <span class="o">=</span> <span class="kc">None</span>
@@ -1006,6 +1059,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">write_dep_tif</span><span class="o">=</span><span class="n">write_dep_tif</span><span class="p">,</span>
             <span class="n">write_man_tif</span><span class="o">=</span><span class="n">write_man_tif</span><span class="p">,</span>
             <span class="n">weight_option</span><span class="o">=</span><span class="n">weight_option</span><span class="p">,</span>
+            <span class="n">slope_tables</span><span class="o">=</span><span class="n">slope_tables</span><span class="p">,</span>
             <span class="n">buffer_cells</span><span class="o">=</span><span class="n">buffer_cells</span><span class="p">,</span>
             <span class="n">interp_method</span><span class="o">=</span><span class="n">interp_method</span><span class="p">,</span>
             <span class="n">quiet</span><span class="o">=</span><span class="n">quiet</span><span class="p">,</span>
