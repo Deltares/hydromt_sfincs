@@ -74,7 +74,7 @@ jobs:
               failed=1
             fi
           done
-          exit "$failed"
+          test "$failed" -eq 0
 
       - name: Check rendered plots and animation
         run: |
