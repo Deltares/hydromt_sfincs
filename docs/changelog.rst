@@ -13,7 +13,7 @@ Unreleased
 
 Added
 -----
-- ``hydromt_sfincs.xmi`` with ``SfincsXmi``, a wrapper around ``xmipy.XmiWrapper`` to run SFINCS through its shared library (including bed level updates and simple RTC weirs and pumps). It needs the optional dependency ``xmipy`` (``pip install hydromt_sfincs[xmi]``).
+- ``hydromt_sfincs.xmi`` with ``SfincsXmi``, a wrapper around ``xmipy.XmiWrapper`` to run SFINCS through its shared library (including bed level updates and external fluxes during a run). It needs the optional dependency ``xmipy`` (``pip install hydromt_sfincs[xmi]``).
 - ``SfincsSubgridTable.create`` and ``SfincsQuadtreeSubgridTable.create``: optional ``slope_tables`` (default ``False``). When on, the (netcdf) subgrid file also has the mean bed plane of each cell (``z_zmean``, ``z_dzbdx``, ``z_dzbdy``; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (``z_level_res``, ``z_volmax_res``), as used by slope-based flood mapping.
 
 Changed

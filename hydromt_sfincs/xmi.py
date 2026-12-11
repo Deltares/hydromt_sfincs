@@ -1,8 +1,8 @@
-"""SFINCS XMI (Basic Model Interface) wrapper and RTC utilities.
+"""SFINCS XMI (Basic Model Interface) wrapper.
 
 Provides SfincsXmi (extends xmipy.XmiWrapper) for higher-level access to
-the SFINCS shared library, together with RTCCollection and RTC classes for
-real-time control coupling (weirs and pumps).
+the SFINCS shared library: domain arrays, bed level updates and external
+fluxes (``qext``) during a run.
 
 This module needs the optional dependency ``xmipy`` and is therefore not
 imported with ``hydromt_sfincs``. Import it explicitly::
@@ -29,8 +29,8 @@ class SfincsXmi(XmiWrapper):
     """SFINCS XMI (Basic Model Interface) wrapper.
 
     Extends :class:`xmipy.XmiWrapper` to provide higher-level access to
-    the SFINCS shared library, including domain retrieval, RTC coupling,
-    and cell-index/area queries.
+    the SFINCS shared library, including domain retrieval, bed level
+    updates, external fluxes (``qext``) and cell-index/area queries.
 
     Parameters
     ----------
@@ -45,7 +45,6 @@ class SfincsXmi(XmiWrapper):
         if isinstance(dll_path, str):
             dll_path = pl.Path(dll_path)
         super().__init__(dll_path, working_directory=working_directory)
-        self.rtc_collection = RTCCollection(self)
 
     def get_domain(self) -> None:
         """Retrieve the SFINCS domain arrays (coordinates, water levels, bed levels).
@@ -238,11 +237,13 @@ class SfincsXmi(XmiWrapper):
         zb0: np.ndarray | None = None,
         update_water_level: bool = False,
     ) -> None:
-        """Set the bed level by interpolating scattered (x, y, z) data to the grid.
+        """Set the bed level by interpolating regular-grid data to the SFINCS grid.
 
-        The new absolute bed is interpolated from the supplied scatter, the
-        delta against the live kernel-side baseline is written into
-        ``self.dzbext``, and the kernel applies it via ``update_bed_level``.
+        The new absolute bed is interpolated from the supplied regular grid
+        (see :func:`interp2`), the delta against the live kernel-side
+        baseline is written into ``self.dzbext``, and the kernel applies it
+        via ``update_bed_level``.  Cells outside the supplied grid keep
+        their current bed level (or get *zb0* if that is given).
 
         For non-subgrid models the baseline is ``self.zb``; for subgrid
         models it is ``self.subgrid_z_zmin``.  Both are live pointers into
@@ -252,11 +253,12 @@ class SfincsXmi(XmiWrapper):
         Parameters
         ----------
         x : numpy.ndarray, optional
-            X-coordinates of the new bed level data.
+            1-D, strictly monotonic x-coordinates of the source grid.
         y : numpy.ndarray, optional
-            Y-coordinates of the new bed level data.
+            1-D, strictly monotonic y-coordinates of the source grid.
         z : numpy.ndarray, optional
-            New bed level values (m) at each (x, y) point.
+            New bed level values (m) on the source grid, shape
+            ``(len(y), len(x))``.
         zb0 : numpy.ndarray, optional
             If provided, *z* is added to *zb0* rather than used directly.
         update_water_level : bool, optional
@@ -274,15 +276,6 @@ class SfincsXmi(XmiWrapper):
         if not hasattr(self, "dzbext"):
             self.get_dzbext()
 
-        # New absolute bed level
-        zb = interp2(x, y, z, self.xz, self.yz)
-
-        # Replace NaNs with zeros
-        zb[np.isnan(zb)] = 0.0
-
-        if zb0 is not None:
-            zb = zb0[:].copy() + zb
-
         # Baseline absolute bed: live kernel pointer, mutated in place by
         # update_bed_level.  Subgrid mode: subgrid_z_zmin (cell-centre min);
         # non-subgrid: zb.
@@ -290,6 +283,18 @@ class SfincsXmi(XmiWrapper):
             zb_prev = np.asarray(self.subgrid_z_zmin[:])
         else:
             zb_prev = np.asarray(self.zb[:])
+
+        # New bed level (or change w.r.t. zb0); NaN outside the source grid
+        zb = interp2(x, y, z, self.xz, self.yz)
+        outside = np.isnan(zb)
+
+        if zb0 is not None:
+            # No change w.r.t. zb0 outside the source grid
+            zb[outside] = 0.0
+            zb = zb0[:].copy() + zb
+        else:
+            # Keep the current bed level outside the source grid
+            zb[outside] = zb_prev[outside]
 
         # Delta to push to the kernel
         dzb = (zb - zb_prev).astype(np.float32, copy=False)
@@ -311,10 +316,13 @@ class SfincsXmi(XmiWrapper):
         dz: np.ndarray | None = None,
         update_water_level: bool = False,
     ) -> None:
-        """Apply a bed level change relative to the initial bed level.
+        """Apply an incremental bed level change to the current bed level.
 
-        Useful for simulating dynamic faulting or landslides.  The supplied
-        change is interpolated to the grid and pushed to the kernel via
+        Useful for simulating dynamic faulting or landslides.  The change is
+        added to the bed level as it is now (not to the initial bed), so
+        pass the change since the previous call, not a cumulative change.
+        The supplied change is given on a regular grid (see :func:`interp2`),
+        interpolated to the SFINCS grid and pushed to the kernel via
         ``self.dzbext`` and ``update_bed_level``; this routine no longer
         touches ``self.zb``, ``self.subgrid_z_zmin``, or
         ``self.subgrid_z_zmax`` directly.
@@ -322,12 +330,14 @@ class SfincsXmi(XmiWrapper):
         Parameters
         ----------
         x : numpy.ndarray, optional
-            X-coordinates of the bed level change data.
+            1-D, strictly monotonic x-coordinates of the source grid.
         y : numpy.ndarray, optional
-            Y-coordinates of the bed level change data.
+            1-D, strictly monotonic y-coordinates of the source grid.
         dz : numpy.ndarray, optional
-            Bed level change (m) at each (x, y) point relative to the
-            previous time step (i.e. an incremental delta).
+            Bed level change (m) on the source grid, shape
+            ``(len(y), len(x))``, relative to the current bed level (i.e.
+            an incremental delta).  Cells outside the source grid do not
+            change.
         update_water_level : bool, optional
             If ``True``, the water surface is adjusted by the same delta.
             Defaults to ``False``.
@@ -462,333 +472,6 @@ class SfincsXmi(XmiWrapper):
         """
         self.update()
         return self.get_current_time()
-
-
-class RTCCollection:
-    """Collection of RTC (real-time control) objects.
-
-    Manages a set of weir and pump RTC objects and applies their computed
-    fluxes to the SFINCS model via the XMI interface.
-
-    Parameters
-    ----------
-    sfx : SfincsXmi
-        The parent SfincsXmi instance.
-    """
-
-    def __init__(self, sfx: "SfincsXmi") -> None:
-        self.sfx = sfx
-
-    def initialize(self, rtc_dict_list: list) -> None:
-        """Initialise the RTC collection from a list of configuration dicts.
-
-        Parameters
-        ----------
-        rtc_dict_list : list[dict]
-            Each dict must contain at minimum ``"name"`` and ``"type"`` keys
-            and may optionally include ``"p1"``, ``"p2"``, ``"elevation"``,
-            ``"width"``, ``"alpha"``, ``"zmin"``, ``"qpump"``, ``"dzpump"``,
-            and ``"t_relax"``.
-
-        Returns
-        -------
-        None
-        """
-        self.rtc_list = []
-        # Loop through all RTC objects and create them
-        for rtc_dict in rtc_dict_list:
-            name = rtc_dict["name"]
-            type = rtc_dict["type"]
-            p1 = rtc_dict.get("p1", (0.0, 0.0))
-            p2 = rtc_dict.get(
-                "p2", None
-            )  # p2 is optional, if not given, we assume a single point source
-            elevation = rtc_dict.get("elevation", 0.0)
-            width = rtc_dict.get("width", 0.0)
-            alpha = rtc_dict.get("alpha", 0.5)
-            zmin = rtc_dict.get("zmin", 0.0)
-            qpump = rtc_dict.get("qpump", 0.0)
-            dzpump = rtc_dict.get("dzpump", 0.02)
-            zmin = rtc_dict.get("zmin", 0.0)
-            t_relax = rtc_dict.get("t_relax", 10.0)
-            # Create the RTC object
-            rtc = RTC(
-                self.sfx,
-                name,
-                type,
-                p1,
-                p2,
-                elevation,
-                width,
-                alpha,
-                qpump,
-                dzpump,
-                zmin,
-                t_relax,
-            )
-            self.rtc_list.append(rtc)
-
-    def compute_fluxes(self, dt: float = 1.0e6) -> None:
-        """Compute and apply fluxes for all RTC objects.
-
-        Parameters
-        ----------
-        dt : float, optional
-            Time step (s) used to compute the relaxation factor.
-            Defaults to ``1.0e6`` (effectively no relaxation).
-
-        Returns
-        -------
-        None
-        """
-        # First set qext to zero
-        self.sfx.reset_qext()
-
-        # Now get water levels
-        self.sfx.get_zs()
-
-        # Loop through all RTC objects and compute the fluxes
-        for rtc in self.rtc_list:
-            # Compute the flux for this RTC object
-            q = rtc.compute_flux()
-
-            # Apply relaxation factor if t_relax > 0.0
-            if rtc.t_relax > 0.0:
-                # Compute the relaxation factor
-                relaxation_factor = min(dt / rtc.t_relax, 1.0)
-                # Compute the flux based on the relaxation factor
-                # q0 = q
-                q = (1.0 - relaxation_factor) * rtc.q + relaxation_factor * q
-                # if rtc.type == "pump":
-                #     print(f"RTC {rtc.name}: q0 = {q0:.4f} m3/s, q = {q:.4f}, rtc.q = {rtc.q:.4f}, relaxation_factor = {relaxation_factor:.2f}")
-
-            # Fluxes in qext are in m/s, so we need to convert m3/s to m/s by dividing by the area
-            # Determine the direction of the flux
-            if q > 0.0:
-                # If the flux is positive, we are discharging from the first point to the second point
-                self.sfx.qext[rtc.index1] = -q / rtc.area1
-                if rtc.index2 is not None:
-                    # If p2 is given, we assume a two point source
-                    # Set the flux for the second point
-                    self.sfx.qext[rtc.index2] = q / rtc.area2
-            else:
-                # If the flux is negative, we are discharging from the second point to the first point
-                self.sfx.qext[rtc.index1] = q / rtc.area1
-                if rtc.index2 is not None:
-                    # If p2 is given, we assume a two point source
-                    self.sfx.qext[rtc.index2] = -q / rtc.area2
-            rtc.q = q
-
-    def set_fluxes(self, qlist: list) -> None:
-        """Set the fluxes for the RTC objects directly.
-
-        Parameters
-        ----------
-        qlist : list[float]
-            List of fluxes (m3/s) for each RTC object in the collection.
-
-        Returns
-        -------
-        None
-        """
-        # q is a list of fluxes for each RTC object
-        self.sfx.reset_qext()
-        # Loop through all RTC objects and set the fluxes
-        for irtc, rtc in enumerate(self.rtc_list):
-            # Set the flux for this RTC object
-            # Fluxes in qext are in m/s, so we need to convert m3/s to m/s by dividing by the area
-            # Determine the direction of the flux
-            if qlist[irtc] > 0.0:
-                # If the flux is positive, we are discharging from the first point to the second point
-                self.sfx.qext[rtc.index1] = -qlist[irtc] / rtc.area1
-                self.sfx.qext[rtc.index2] = qlist[irtc] / rtc.area2
-            else:
-                # If the flux is negative, we are discharging from the second point to the first point
-                self.sfx.qext[rtc.index1] = qlist[irtc] / rtc.area1
-                self.sfx.qext[rtc.index2] = -qlist[irtc] / rtc.area2
-
-    def get_zs(self) -> list:
-        """Get the water levels for all RTC objects.
-
-        Returns
-        -------
-        list[tuple[float, float]]
-            A list of ``(z1, z2)`` water level tuples for each RTC object.
-        """
-        self.sfx.get_zs()  # Update water levels in sfx
-        zs = []
-        for rtc in self.rtc_list:
-            # Get the water levels for this RTC object
-            z1 = self.sfx.zs[rtc.index1]
-            z2 = self.sfx.zs[rtc.index2]
-            zs.append((z1, z2))
-        return zs
-
-
-class RTC:
-    """Single real-time control structure (weir or pump).
-
-    Computes the flux exchanged between one or two SFINCS cells based on
-    simple hydraulic equations for weirs or pumps.
-
-    Parameters
-    ----------
-    sfx : SfincsXmi
-        Parent XMI wrapper.
-    name : str
-        Name of the RTC structure.
-    type : str
-        Structure type: ``"weir"`` or ``"pump"``.
-    p1 : tuple[float, float]
-        (x, y) coordinates of the primary cell.
-    p2 : tuple[float, float] or None
-        (x, y) coordinates of the secondary cell, or ``None`` for a single
-        point source.
-    elevation : float
-        Crest elevation (m) of the weir.
-    width : float
-        Crest width (m) of the weir.
-    alpha : float
-        Discharge coefficient for the weir equation.
-    qpump : float
-        Design pump discharge (m3/s).
-    dzpump : float
-        Minimum water depth above bed level required to activate the pump.
-    zmin : float
-        Minimum water level (m) required to activate the pump.
-    t_relax : float
-        Relaxation time (s); set to ``0.0`` to disable relaxation.
-    """
-
-    def __init__(
-        self,
-        sfx: "SfincsXmi",
-        name: str,
-        type: str,
-        p1: tuple,
-        p2: tuple | None,
-        elevation: float,
-        width: float,
-        alpha: float,
-        qpump: float,
-        dzpump: float,
-        zmin: float,
-        t_relax: float,
-    ) -> None:
-        self.sfx = sfx
-        self.name = name
-        self.type = type
-        self.index1 = self.sfx.find_cell(p1[0], p1[1])
-        self.area1 = self.sfx.find_cell_area(self.index1)
-        if p2 is None:
-            # If p2 is not given, we assume a single point source
-            self.index2 = None
-            self.area2 = None
-        else:
-            self.index2 = self.sfx.find_cell(p2[0], p2[1])
-            self.area2 = self.sfx.find_cell_area(self.index2)
-        self.zb1 = self.sfx.zb[self.index1]
-        self.qmax = 1.0e6
-        self.qh = []  # Q-H curve?
-        self.qpump = 0.0
-        self.elevation = elevation
-        self.width = width
-        self.alpha = alpha
-        self.qpump = qpump
-        self.dzpump = dzpump
-        self.zmin = zmin
-        self.q = 0.0
-        self.t_relax = t_relax  # Relaxation time (s)
-
-    def compute_flux(self) -> float:
-        """Compute the flux for this RTC structure at the current time step.
-
-        Returns
-        -------
-        float
-            Flux (m3/s); positive means flow from cell 1 to cell 2.
-        """
-        # Get the water levels at the two points
-        # zs = self.get_value_ptr("zs")
-        z1 = self.sfx.zs[self.index1]
-        if self.index2 is None:
-            # If p2 is not given, we assume a single point source
-            z2 = None
-        else:
-            z2 = self.sfx.zs[self.index2]
-
-        if self.type == "weir":
-            q = self.compute_flux_weir(z1, z2)
-        if self.type == "pump":
-            # water level z2 not used for pump
-            q = self.compute_flux_pump(z1)
-
-        return q
-
-    def compute_flux_weir(self, z1: float, z2: float) -> float:
-        """Compute the weir flux using a simple broad-crested weir equation.
-
-        Parameters
-        ----------
-        z1 : float
-            Water level (m) at the upstream/primary cell.
-        z2 : float
-            Water level (m) at the downstream/secondary cell.
-
-        Returns
-        -------
-        float
-            Flux (m3/s); positive means flow from cell 1 to cell 2.
-        """
-
-        if z1 < self.elevation and z2 < self.elevation:
-            # No flow, both levels below the weir
-            return 0.0
-        else:
-            if z1 > z2:
-                zup = z1
-                zdown = z2
-                direction = 1
-            else:
-                zup = z2
-                zdown = z1
-                direction = -1
-
-            # Compute the flux based on very simple weir equation
-            zmx = max(zdown, self.elevation)  # max of zdown and elevation
-            q = (
-                direction
-                * self.alpha
-                * self.width
-                * (zup - self.elevation)
-                * (zup - zmx) ** (2 / 3)
-            )
-            # print(f"zup: {zup}, zdown: {zdown}, q: {q}")
-
-            return q
-
-    def compute_flux_pump(self, z1: float) -> float:
-        """Compute the pump flux.
-
-        Parameters
-        ----------
-        z1 : float
-            Water level (m) at the primary cell.
-
-        Returns
-        -------
-        float
-            Pump discharge (m3/s); zero if the water level is below the
-            activation threshold.
-        """
-        if z1 < self.zmin or z1 < self.zb1 + self.dzpump:
-            # No flow, level below the minimum
-            return 0.0
-        else:
-            # Compute the flux based on very simple pump equation. Let pumping gradually increase with water level.
-            # fac = min((z1 - self.zmin) / self.dzpump, 1.0)
-            fac = 1.0
-            return fac * self.qpump
 
 
 def interp2(
