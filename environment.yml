@@ -1,6 +1,6 @@
 # This environment installs HydroMT-SFINCS 2.0.0 with example and quadtree
 # dependencies.
-name: hydromt-sfincs-test-3
+name: hydromt-sfincs
 
 channels:
   - conda-forge
