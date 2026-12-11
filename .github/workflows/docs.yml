@@ -9,6 +9,7 @@ on:
       - examples/**
       - hydromt_sfincs/**
       - pyproject.toml
+      - make_env.py
       - .github/workflows/docs.yml
   release:
     types: [published]
@@ -19,6 +20,7 @@ on:
       - examples/**
       - hydromt_sfincs/**
       - pyproject.toml
+      - make_env.py
       - .github/workflows/docs.yml
 
 permissions:
@@ -29,6 +31,80 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test-examples:
+    defaults:
+      run:
+        shell: bash -e -l {0}
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [doc, examples]
+    name: Examples (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: conda-incubator/setup-miniconda@v2
+        with:
+          python-version: '3.11'
+          miniforge-variant: Miniforge3
+          miniforge-version: latest
+          use-mamba: true
+
+      - name: Install fresh environment
+        run: |
+          python make_env.py ${{ matrix.profile }} -p 3.11 -n hydromt-examples -o environment-examples.yml
+          mamba env create -f environment-examples.yml
+          mamba run -n hydromt-examples pip install -e .
+
+      - name: Execute notebooks
+        run: |
+          failed=0
+          for notebook in examples/*.ipynb; do
+            if ! mamba run -n hydromt-examples jupyter nbconvert \
+              --to notebook --execute \
+              --ExecutePreprocessor.force_raise_errors=True \
+              --ExecutePreprocessor.timeout=600 \
+              --output-dir="$GITHUB_WORKSPACE/executed-examples" "$notebook"; then
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Check rendered plots and animation
+        run: |
+          mamba run -n hydromt-examples python - <<'PY'
+          from pathlib import Path
+          import nbformat
+
+          for name in [
+              "5a_plot_results_hmax",
+              "5b_plot_downscaled_results_hmax",
+              "6_make_results_animation",
+          ]:
+              notebook = nbformat.read(Path("executed-examples") / f"{name}.ipynb", as_version=4)
+              displays = [
+                  output.get("data", {})
+                  for cell in notebook.cells if cell.cell_type == "code"
+                  for output in cell.get("outputs", [])
+              ]
+              assert any("image/png" in data for data in displays), f"No plot rendered: {name}"
+              if name == "6_make_results_animation":
+                  assert any(
+                      "<video" in data.get("text/html", "")
+                      and "base64," in data.get("text/html", "")
+                      for data in displays
+                  ), "No inline video rendered"
+              print(f"Verified rendered output: {name}")
+          PY
+
+      - name: Save executed notebooks
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: executed-examples-${{ matrix.profile }}
+          path: executed-examples
+
   # Build docs on Linux
   test-docs:
     defaults:
