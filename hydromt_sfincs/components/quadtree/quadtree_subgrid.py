@@ -48,10 +48,13 @@ class SfincsQuadtreeSubgridTable(ModelComponent):
                 self.read(filename=abs_file_path)
 
     def read(self, filename: str | Path = None):
-        """Read SFINCS subgrid table (``*.nc``) file for Quadree grid
+        """Read SFINCS subgrid table (``*.nc``) file for quadtree grid.
 
-        Args:
-            filename (str | Path, optional): File name to read. Defaults to None.
+        Parameters
+        ----------
+        filename : str or Path, optional
+            File name to read, by default None (the ``sbgfile`` of the model
+            configuration).
         """
 
         # First check whether this model uses a quadtree grid
@@ -82,10 +85,13 @@ class SfincsQuadtreeSubgridTable(ModelComponent):
         self._data = xr.load_dataset(abs_file_path)
 
     def write(self, filename: str | Path = None):
-        """Write SFINCS subgrid table (``*.sbg``) file for Quadree grid
+        """Write SFINCS subgrid table (``*.nc``) file for quadtree grid.
 
-        Args:
-            filename (str | Path, optional): File name to write. Defaults to None.
+        Parameters
+        ----------
+        filename : str or Path, optional
+            File name to write, by default None (the ``sbgfile`` of the model
+            configuration, or ``sfincs_subgrid.nc`` if that is not set).
         """
 
         # Check that data is not empty
@@ -129,29 +135,74 @@ class SfincsQuadtreeSubgridTable(ModelComponent):
         progress_bar=None,
         slope_tables: bool = False,
     ):
-        """Build SFINCS subgrid table for quadtree grid
+        """Build SFINCS subgrid table for quadtree grid.
 
-        Args:
-            elevation_list (list): List of bathymetry data sets
-            roughness_list (list): List of roughness data sets
-            river_list (list): List of river data sets
-            manning_land (float, optional): Manning's n value for land. Defaults to 0.04.
-            manning_water (float, optional): Manning's n value for water. Defaults to 0.020.
-            manning_level (float, optional): Manning's n value for level. Defaults to 1.0.
-            nr_levels (int, optional): Number of levels in the quadtree. Defaults to 10.
-            nr_subgrid_pixels (int, optional): Number of pixels in the subgrid. Defaults to 20.
-            nrmax (int, optional): Maximum number of points per cell. Defaults to 2000.
-            max_gradient (float, optional): Maximum gradient. Defaults to 999.0.
-            depth_factor (float, optional): Depth factor. Defaults to 1.0.
-            huthresh (float, optional): Huthresh. Defaults to 0.01.
-            zmin (float, optional): Minimum elevation. Defaults to -999999.0.
-            zmax (float, optional): Maximum elevation. Defaults to 999999.0.
-            weight_option (str, optional): Weighting of the two halves of the u/v control volume: "min" (half with the smallest flux), "min-mean" (from "min" to the whole u/v box, weighted by the wet fractions of the halves), or "mean". With "mean" (average over the whole u/v box) the conveyance depth is capped at the head over the face bed, the lowest pixel of the shallower half. Defaults to "min".
-            buffer_cells (int, optional): Number of buffer cells. Defaults to 0.
-            interp_method (str, optional): Interpolation method for buffer cells. Defaults to "linear".
-            quiet (bool, optional): Quiet mode. Defaults to False.
-            progress_bar (tqdm, optional): Progress bar. Defaults to None.
-            slope_tables (bool, optional): Also write the mean bed plane of each cell (z_zmean, z_dzbdx, z_dzbdy) and a volume-level table on the residual elevation (z_level_res, z_volmax_res), as used by slope-based flood mapping. Defaults to False.
+        Parameters
+        ----------
+        elevation_list : List[dict]
+            List of dictionaries with topobathy data, see
+            :py:meth:`~hydromt_sfincs.components.grid.subgrid.SfincsSubgridTable.create`.
+        roughness_list : List[dict], optional
+            List of dictionaries with Manning's n datasets, see
+            :py:meth:`~hydromt_sfincs.components.grid.subgrid.SfincsSubgridTable.create`.
+        river_list : List[dict], optional
+            List of dictionaries with river datasets, see
+            :py:meth:`~hydromt_sfincs.components.grid.subgrid.SfincsSubgridTable.create`.
+        manning_land, manning_water : float, optional
+            Constant Manning roughness values for land and water, by default 0.04
+            and 0.02 s.m-1/3. Only used where no Manning's n dataset is provided,
+            or to fill its nodata values.
+        manning_level : float, optional
+            Elevation level to distinguish land and water roughness, by default 1.0 m
+        nr_levels : int, optional
+            Number of levels to describe hypsometry, by default 10
+        nr_subgrid_pixels : int, optional
+            Number of subgrid pixels per computational cell, by default 20.
+            Note that this value must be a multiple of 2.
+        nrmax : int, optional
+            Maximum number of cells per subgrid-block, by default 2000.
+            These blocks are used to prevent memory issues while working with
+            large datasets.
+        max_gradient : float, optional
+            If slope in hypsometry exceeds this value, then smoothing is applied,
+            to prevent numerical stability problems, by default 999.0
+        depth_factor : float, optional
+            Factor by which the pixel elevations are multiplied, by default 1.0
+        huthresh : float, optional
+            Threshold depth in SFINCS model, by default 0.01 m
+        zmin, zmax : float, optional
+            Minimum and maximum elevation: pixel elevations are limited to this
+            range, by default -999999.0 and 999999.0 m
+        write_dep_tif, write_man_tif : bool, optional
+            Write geotiff of the merged topobathy / roughness data on the subgrid
+            resolution to the ``subgrid`` folder of the model, by default True
+            and False
+        weight_option : str, optional
+            Weighting of the two halves (adjacent cells) of the u/v control volume
+            in the conveyance at u/v points, by default "min":
+            "min": conveyance of the half with the smallest flux q;
+            "min-mean": blend from "min" to the whole u/v box, weighted by the wet
+            fractions of both halves;
+            "mean": average over the whole u/v box at every level, without
+            distinguishing the halves. The conveyance depth is capped at the head
+            over the face bed (the lowest pixel of the shallower half), so it
+            starts at huthresh in the lowest level.
+        buffer_cells : int, optional
+            Number of cells between datasets to ensure smooth transition of bed
+            levels, by default 0
+        interp_method : str, optional
+            Interpolation method used when merging the datasets, by default
+            "linear"
+        quiet : bool, optional
+            Do not log progress messages, by default False
+        progress_bar : object, optional
+            Progress bar of a graphical user interface, updated per block,
+            by default None
+        slope_tables : bool, optional
+            Also write the mean bed plane of each cell (z_zmean, z_dzbdx,
+            z_dzbdy) and a volume-level table on the residual elevation
+            (z_level_res, z_volmax_res), as used by slope-based flood mapping,
+            by default False
         """
 
         highres_dir = None

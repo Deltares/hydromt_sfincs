@@ -5,9 +5,9 @@ import pytest
 import xarray as xr
 
 from hydromt_sfincs.components.quadtree.subgrid_quadtree_builder import (
-    cell_plane,
     process_block_cell_planes,
 )
+from hydromt_sfincs.workflows.subgrid import cell_plane
 
 SLOPE_VARS = ["z_zmean", "z_dzbdx", "z_dzbdy", "z_volmax_res", "z_level_res"]
 STANDARD_VARS = ["z_zmin", "z_zmax", "z_volmax", "z_level"]

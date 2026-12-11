@@ -88,6 +88,64 @@ def subgrid_v_table(
     return z, V, elevation.min(), z.max()
 
 
+@njit(cache=True)
+def cell_plane(zgc, dxpm, dypm):
+    """Least-squares plane through the subgrid pixels of one cell, and its residual.
+
+    Fits ``z = zmean + dzbdm * (m - mc) + dzbdn * (n - nc)`` through the pixel
+    elevations, with ``zmean`` the pixel mean and ``(mc, nc)`` the cell
+    centre. Because the pixels form a regular block the two gradients
+    decouple, so each is ``sum(dx * dz) / sum(dx * dx)`` with centred pixel
+    coordinates. Row index runs with n, column index with m, so the gradients
+    are along the grid axes; the caller rotates them to true x/y. The
+    residual ``z' = z - zmean - zslope`` has zero mean and does not depend on
+    the grid rotation.
+
+    Parameters
+    ----------
+    zgc : np.ndarray (refi, refi)
+        Pixel elevations of the cell [m].
+    dxpm, dypm : float
+        Pixel size in x and y [m].
+
+    Returns
+    -------
+    zmean : float
+        Mean pixel elevation [m].
+    dzbdm, dzbdn : float
+        Bed slope along the grid m and n axes [m/m], positive when the bed
+        rises with m / n.
+    zres : np.ndarray (refi, refi)
+        Residual elevation ``z - zmean - zslope`` [m].
+    """
+    ny, nx = zgc.shape
+    xm = 0.5 * (nx - 1)
+    ym = 0.5 * (ny - 1)
+    zmean = np.mean(zgc)
+    sxz = 0.0
+    syz = 0.0
+    sxx = 0.0
+    syy = 0.0
+    for i in range(ny):
+        dy = (i - ym) * dypm
+        for j in range(nx):
+            dx = (j - xm) * dxpm
+            dz = zgc[i, j] - zmean
+            sxz += dx * dz
+            syz += dy * dz
+            sxx += dx * dx
+            syy += dy * dy
+    dzbdm = sxz / sxx if sxx > 0.0 else 0.0
+    dzbdn = syz / syy if syy > 0.0 else 0.0
+    zres = np.empty_like(zgc)
+    for i in range(ny):
+        dy = (i - ym) * dypm
+        for j in range(nx):
+            dx = (j - xm) * dxpm
+            zres[i, j] = zgc[i, j] - zmean - dzbdm * dx - dzbdn * dy
+    return zmean, dzbdm, dzbdn, zres
+
+
 @njit
 def subgrid_q_table(
     elevation: np.ndarray,
