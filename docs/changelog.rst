@@ -13,9 +13,12 @@ Unreleased
 
 Added
 -----
+- ``SfincsSubgridTable.create`` and ``SfincsQuadtreeSubgridTable.create``: optional ``slope_tables`` (default ``False``). When on, the (netcdf) subgrid file also has the mean bed plane of each cell (``z_zmean``, ``z_dzbdx``, ``z_dzbdy``; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (``z_level_res``, ``z_volmax_res``), as used by slope-based flood mapping.
 
 Changed
 -------
+- Subgrid ``weight_option`` is now the only setting for the conveyance at u/v points, with the values ``"min"`` (default, unchanged), ``"min-mean"`` (was ``"mean"``) and ``"mean"`` (was ``"all"``). Note that ``"mean"`` now has a different meaning; ``"all"`` is no longer accepted.
+- Subgrid ``weight_option="mean"`` (was ``"all"``): the conveyance depth at a u/v point is capped at the head over the face bed (the lowest pixel of the shallower side), so it starts at ``huthresh`` in the bottom level instead of at the mean depth of the whole u/v box. Tables made with ``"min"`` and ``"min-mean"`` (was ``"mean"``) are unchanged.
 
 Fixed
 -----
@@ -24,6 +27,11 @@ Fixed
 
 Deprecated
 ----------
+
+Removed
+-------
+- ``q_table_option`` of ``SfincsSubgridTable.create`` and the old weighting method (``q_table_option=1``, for SFINCS < v2.1.1) of the conveyance at u/v points.
+- Chezy roughness (``roughness_type``) in the subgrid tables of quadtree models (``build_subgrid_table_quadtree``, ``SubgridTableQuadtree.build``, ``subgrid_q_table``); the roughness is always Manning's n.
 
 
 v2.0.0 (02-11-2026)

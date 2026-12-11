@@ -88,31 +88,91 @@ def subgrid_v_table(
     return z, V, elevation.min(), z.max()
 
 
+@njit(cache=True)
+def cell_plane(zgc, dxpm, dypm):
+    """Least-squares plane through the subgrid pixels of one cell, and its residual.
+
+    Fits ``z = zmean + dzbdm * (m - mc) + dzbdn * (n - nc)`` through the pixel
+    elevations, with ``zmean`` the pixel mean and ``(mc, nc)`` the cell
+    centre. Because the pixels form a regular block the two gradients
+    decouple, so each is ``sum(dx * dz) / sum(dx * dx)`` with centred pixel
+    coordinates. Row index runs with n, column index with m, so the gradients
+    are along the grid axes; the caller rotates them to true x/y. The
+    residual ``z' = z - zmean - zslope`` has zero mean and does not depend on
+    the grid rotation.
+
+    Parameters
+    ----------
+    zgc : np.ndarray (refi, refi)
+        Pixel elevations of the cell [m].
+    dxpm, dypm : float
+        Pixel size in x and y [m].
+
+    Returns
+    -------
+    zmean : float
+        Mean pixel elevation [m].
+    dzbdm, dzbdn : float
+        Bed slope along the grid m and n axes [m/m], positive when the bed
+        rises with m / n.
+    zres : np.ndarray (refi, refi)
+        Residual elevation ``z - zmean - zslope`` [m].
+    """
+    ny, nx = zgc.shape
+    xm = 0.5 * (nx - 1)
+    ym = 0.5 * (ny - 1)
+    zmean = np.mean(zgc)
+    sxz = 0.0
+    syz = 0.0
+    sxx = 0.0
+    syy = 0.0
+    for i in range(ny):
+        dy = (i - ym) * dypm
+        for j in range(nx):
+            dx = (j - xm) * dxpm
+            dz = zgc[i, j] - zmean
+            sxz += dx * dz
+            syz += dy * dz
+            sxx += dx * dx
+            syy += dy * dy
+    dzbdm = sxz / sxx if sxx > 0.0 else 0.0
+    dzbdn = syz / syy if syy > 0.0 else 0.0
+    zres = np.empty_like(zgc)
+    for i in range(ny):
+        dy = (i - ym) * dypm
+        for j in range(nx):
+            dx = (j - xm) * dxpm
+            zres[i, j] = zgc[i, j] - zmean - dzbdm * dx - dzbdn * dy
+    return zmean, dzbdm, dzbdn, zres
+
+
 @njit
 def subgrid_q_table(
     elevation: np.ndarray,
     rgh: np.ndarray,
     nlevels: int,
     huthresh: float,
-    option: int = 2,
     z_zmin_a: float = -99999.0,
     z_zmin_b: float = -99999.0,
     weight_option: str = "min",
-    roughness_type: str = "manning",
 ):
     """
     map vector of elevation values into a hypsometric hydraulic radius - depth relationship for one u/v point
     Parameters
     ----------
     elevation : np.ndarray (nr of pixels in one cell) containing subgrid elevation values for one grid cell [m]
-    rgh : np.ndarray (nr of pixels in one cell) containing subgrid roughness values for one grid cell [s m^(-1/3)]
+    rgh : np.ndarray (nr of pixels in one cell) containing subgrid Manning's n values for one grid cell [s m^(-1/3)]
     nlevels : int, number of vertical levels [-]
     huthresh : float, threshold depth [m]
-    option : int, option to use "old" or "new" method for computing conveyance depth at u/v points
     z_zmin_a : float, elevation of lowest pixel in neighboring cell A [m]
     z_zmin_b : float, elevation of lowest pixel in neighboring cell B [m]
-    weight_option : str, weight of q between sides A and B ("min", "mean" or "all").
-    roughness_type : str, "manning" or "chezy"
+    weight_option : str, weight of q and h between sides A and B:
+        "min" is q and h of the side with the smallest q.
+        "min-mean" goes from "min" to the mean over all pixels of both sides, weighted
+        by the wet fractions of the two sides.
+        "mean" is the mean of q and h over all pixels of both sides, with the conveyance
+        depth capped at the head over the face bed (the lowest pixel of the shallower
+        side): the face never conveys more than a weir with that head.
 
     Returns
     -------
@@ -125,6 +185,13 @@ def subgrid_q_table(
     ffit : float, fitting coefficient [-]
     zz   : np.ndarray (nlevels) elevation of vertical levels [m]
     """
+    if (
+        weight_option != "min"
+        and weight_option != "min-mean"
+        and weight_option != "mean"
+    ):
+        raise ValueError("weight_option must be 'min', 'min-mean' or 'mean'")
+
     # Initialize output arrays
     havg = np.zeros(nlevels)
     nrep = np.zeros(nlevels)
@@ -161,9 +228,10 @@ def subgrid_q_table(
     # Determine bin size
     dlevel = (zmax - zmin) / (nlevels - 1)
 
-    # Option can be either 1 ("old") or 2 ("new")
-    # Should never use option 1 !
-    option = option
+    # Face bed: the lowest pixel of the shallower side
+    z_face = max(zmin_a, zmin_b)
+    # Mean roughness of the whole u/v box
+    rgh_mean = np.mean(rgh)
 
     # Loop through levels
     for ibin in range(nlevels):
@@ -171,98 +239,82 @@ def subgrid_q_table(
         zbin = zmin + ibin * dlevel
         zz[ibin] = zbin
 
-        h = np.maximum(zbin - elevation, 0.0)  # water depth in each pixel
+        # 1. Flux, depth and wet fraction of side A, of side B and of the whole u/v
+        # box. These are the same for all weight options.
 
-        # Depth of all pixels (but set min pixel height to zbot). Can be negative, but not zero (because zmin = zbot + huthresh, so there must be pixels below zb).
+        # Water depth in each pixel
         h_a = np.maximum(zbin - dd_a, 0.0)
-        # Depth of all pixels (but set min pixel height to zbot). Can be negative, but not zero (because zmin = zbot + huthresh, so there must be pixels below zb).
         h_b = np.maximum(zbin - dd_b, 0.0)
+        h = np.maximum(zbin - elevation, 0.0)
 
-        if roughness_type == "manning":
-            manning_a = rgh_a
-            manning_b = rgh_b
-            manning = rgh
-        elif roughness_type == "chezy":
-            manning_a = (1.0 / rgh_a) * h_a ** (1.0 / 6.0)
-            manning_b = (1.0 / rgh_b) * h_b ** (1.0 / 6.0)
-            manning = (1.0 / rgh) * h ** (1.0 / 6.0)
-            # Set minimum value to avoid division by zero
-            manning_a = np.maximum(manning_a, 0.001)
-            manning_b = np.maximum(manning_b, 0.001)
-            manning = np.maximum(manning, 0.001)
+        # Mean 'flux' through the pixels
+        q_a = np.mean(h_a ** (5.0 / 3.0) / rgh_a)
+        q_b = np.mean(h_b ** (5.0 / 3.0) / rgh_b)
+        q_all = np.mean(h ** (5.0 / 3.0) / rgh)
 
-        # Side A
-        q_a = h_a ** (5.0 / 3.0) / manning_a  # Determine 'flux' for each pixel
-        q_a = np.mean(q_a)  # Grid-average flux through all the pixels
-        h_a = np.mean(h_a)  # Grid-average depth through all the pixels
+        # Mean depth of the pixels
+        h_a = np.mean(h_a)
+        h_b = np.mean(h_b)
+        h_all = np.mean(h)
 
-        # Side B
-        q_b = h_b ** (5.0 / 3.0) / manning_b  # Determine 'flux' for each pixel
-        q_b = np.mean(q_b)  # Grid-average flux through all the pixels
-        h_b = np.mean(h_b)  # Grid-average depth through all the pixels
+        # Wet fraction
+        pwet_a = (zbin > dd_a).sum() / n05
+        pwet_b = (zbin > dd_b).sum() / n05
+        pwet_all = (zbin > elevation).sum() / n
 
-        # Compute q and h
-        # Determine grid average 'flux' for each pixel
-        q_all = np.mean(h ** (5.0 / 3.0) / manning)
-        h_all = np.mean(h)  # grid averaged depth of A and B combined
-        q_min = np.minimum(q_a, q_b)
-        h_min = np.minimum(h_a, h_b)
+        # 2. Wet fraction of the u/v point
 
-        if weight_option == "all":
-            # Average over the whole u/v box at every level, no minimum over sides A and B
-            q = q_all
-            hmean = h_all
-            pwet[ibin] = (zbin > elevation).sum() / n
+        if weight_option == "mean":
+            pwet[ibin] = pwet_all
 
-        elif option == 1:
-            # Use old 1 option (weighted average of q_ab and q_all) option (min at bottom bin, mean at top bin)
-            w = (ibin) / (
-                nlevels - 1
-            )  # Weight (increase from 0 to 1 from bottom to top bin)
-            q = (1.0 - w) * q_min + w * q_all  # Weighted average of q_min and q_all
-            hmean = h_all
-            # Wet fraction
-            pwet[ibin] = (zbin > elevation + huthresh).sum() / n
-
-        elif option == 2:
-            # Use newer 2 option (minimum of q_a an q_b, minimum of h_a and h_b increasing to h_all, using pwet for weighting) option
-            # This is done by making sure that the wet fraction is 0.0 in the first level on the shallowest side (i.e. if ibin==0, pwet_a or pwet_b must be 0.0).
-            # As a result, the weight w will be 0.0 in the first level on the shallowest side.
-
-            pwet_a = (zbin > dd_a).sum() / int(n / 2)
-            pwet_b = (zbin > dd_b).sum() / int(n / 2)
-
+        else:
+            # "min" and "min-mean": the wet fraction is 0.0 on the shallowest side in
+            # the bottom level and 1.0 on both sides in the top level, so that the
+            # weight of "min-mean" goes from 0.0 in the bottom level to 1.0 in the
+            # top level
             if ibin == 0:
-                # Ensure that at bottom level, either pwet_a or pwet_b is 0.0
                 if pwet_a < pwet_b:
                     pwet_a = 0.0
                 else:
                     pwet_b = 0.0
             elif ibin == nlevels - 1:
-                # Ensure that at top level, both pwet_a and pwet_b are 1.0
                 pwet_a = 1.0
                 pwet_b = 1.0
+            pwet[ibin] = 0.5 * (pwet_a + pwet_b)
 
-            if weight_option == "mean":
-                # Weight increases linearly from 0 to 1 from bottom to top bin use percentage wet in sides A and B
-                w = 2 * np.minimum(pwet_a, pwet_b) / max(pwet_a + pwet_b, 1.0e-9)
-                q = (1.0 - w) * q_min + w * q_all  # Weighted average of q_min and q_all
-                # Weighted average of h_min and h_all
-                hmean = (1.0 - w) * h_min + w * h_all
+        # 3. Flux q and conveyance depth hmean of the u/v point
 
+        if weight_option == "min":
+            # Side with the smallest flux
+            if q_a < q_b:
+                q = q_a
+                hmean = h_a
             else:
-                # Take minimum of q_a and q_b
-                if q_a < q_b:
-                    q = q_a
-                    hmean = h_a
-                else:
-                    q = q_b
-                    hmean = h_b
+                q = q_b
+                hmean = h_b
 
-            pwet[ibin] = 0.5 * (pwet_a + pwet_b)  # Combined pwet_a and pwet_b
+        elif weight_option == "min-mean":
+            # From the minimum of the two sides to the whole u/v box, weighted by
+            # the wet fractions of the two sides
+            w = 2 * np.minimum(pwet_a, pwet_b) / max(pwet_a + pwet_b, 1.0e-9)
+            q = (1.0 - w) * np.minimum(q_a, q_b) + w * q_all
+            hmean = (1.0 - w) * np.minimum(h_a, h_b) + w * h_all
+
+        else:
+            # "mean": whole u/v box. A face cannot convey more than the head over
+            # its own bed, like a weir: cap the conveyance depth at that head, and
+            # the flux at Manning at that head with the mean roughness. This removes
+            # the depth jump at barely submerged faces (wetting fronts, levee
+            # crests): in the bottom level the conveyance depth is huthresh instead
+            # of the mean depth of the whole box. Depth and flux are capped
+            # separately, so that the conveyance stays continuous where the cap on
+            # the depth lets go.
+            h_cap = max(zbin - z_face, 1.0e-6)
+            q = min(q_all, h_cap ** (5.0 / 3.0) / rgh_mean)
+            hmean = min(h_all, h_cap)
 
         havg[ibin] = hmean  # conveyance depth
-        nrep[ibin] = hmean ** (5.0 / 3.0) / q  # Representative n for qmean and hmean
+        nrep[ibin] = hmean ** (5.0 / 3.0) / q  # Representative n for q and hmean
 
     nrep_top = nrep[-1]
     havg_top = havg[-1]
@@ -273,52 +325,36 @@ def subgrid_q_table(
     zfit = float(zmax + zmax - zmin)
     # mean water depth in cell as computed in SFINCS (assuming linear relation between water level and water depth above zmax)
     hfit = havg_top + zmax - zmin
-    # Compute q and navg
-    if weight_option == "mean" or weight_option == "all":
-        # Use entire uv point
-        h = np.maximum(zfit - elevation, 0.0)  # water depth in each pixel
-        q = np.mean(h ** (5.0 / 3.0) / manning)  # combined unit discharge for cell
-        navg = np.mean(manning)
 
-    else:
-        if roughness_type == "manning":
-            manning_a = rgh_a
-            manning_b = rgh_b
-            manning = rgh
-        elif roughness_type == "chezy":
-            manning_a = (1.0 / rgh_a) * h_a ** (1.0 / 6.0)
-            manning_b = (1.0 / rgh_b) * h_b ** (1.0 / 6.0)
-            manning = (1.0 / rgh) * h ** (1.0 / 6.0)
-            # Set minimum value to avoid division by zero
-            manning_a = np.maximum(manning_a, 0.001)
-            manning_b = np.maximum(manning_b, 0.001)
-            manning = np.maximum(manning, 0.001)
+    # Flux q at zfit and mean roughness navg, with the same rule per weight option
+    # as in the levels
 
-        # Use minimum of q_a and q_b
+    if weight_option == "min":
+        # Side with the smallest flux in the top level
         if q_a < q_b:
-            h = np.maximum(zfit - dd_a, 0.0)  # water depth in each pixel
-
-            if roughness_type == "manning":
-                manning_a = rgh_a
-            elif roughness_type == "chezy":
-                manning_a = (1.0 / rgh_a) * h ** (1.0 / 6.0)
-                # Set minimum value to avoid division by zero
-                manning_a = np.maximum(manning_a, 0.001)
-
-            q = np.mean(
-                h ** (5.0 / 3.0) / manning_a
-            )  # combined unit discharge for cell
-            navg = np.mean(manning_a)
+            h = np.maximum(zfit - dd_a, 0.0)
+            q = np.mean(h ** (5.0 / 3.0) / rgh_a)
+            navg = np.mean(rgh_a)
         else:
             h = np.maximum(zfit - dd_b, 0.0)
-            if roughness_type == "manning":
-                manning_b = rgh_b
-            elif roughness_type == "chezy":
-                manning_b = (1.0 / rgh_b) * h ** (1.0 / 6.0)
-                # Set minimum value to avoid division by zero
-                manning_b = np.maximum(manning_b, 0.001)
-            q = np.mean(h ** (5.0 / 3.0) / manning_b)
-            navg = np.mean(manning_b)
+            q = np.mean(h ** (5.0 / 3.0) / rgh_b)
+            navg = np.mean(rgh_b)
+
+    elif weight_option == "min-mean":
+        # Whole u/v box (the weight is 1.0 above the top level)
+        h = np.maximum(zfit - elevation, 0.0)
+        q = np.mean(h ** (5.0 / 3.0) / rgh)
+        navg = rgh_mean
+
+    else:
+        # "mean": whole u/v box, with the cap on the flux. Where the cap applies to
+        # the depth in the top level, nrep_top is the mean roughness, so ffit is 0.0
+        # and the roughness stays that of the top level: the cap also holds above
+        # zmax.
+        h = np.maximum(zfit - elevation, 0.0)
+        h_cap = max(zfit - z_face, 1.0e-6)
+        q = min(np.mean(h ** (5.0 / 3.0) / rgh), h_cap ** (5.0 / 3.0) / rgh_mean)
+        navg = rgh_mean
 
     nfit = hfit ** (5.0 / 3.0) / q
 
@@ -330,6 +366,11 @@ def subgrid_q_table(
         # gnavg2 and gnavg_top2 are almost identical
         ffit = 0.0
     else:
+        if weight_option == "mean" and abs(nfit - navg) <= 1.0e-6 * navg:
+            # The cap on the flux applies at zfit, so the fitted roughness is navg
+            # itself, which the fit only reaches at infinity. Treat it as a fit
+            # that overshoots navg.
+            nfit = nrep_top + 0.9 * (navg - nrep_top)
         if navg > nrep_top:
             if nfit > navg:
                 nfit = nrep_top + 0.9 * (navg - nrep_top)
@@ -342,7 +383,22 @@ def subgrid_q_table(
                 nfit = nrep_top + 0.1 * (navg - nrep_top)
         gnfit2 = float(9.81 * nfit**2)
         zfit = max(zfit, zmax + 1.0e-6)
-        gnavg2 = max(gnavg2, gnfit2 + 1.0e-8)
+        if weight_option == "mean" and gnavg2 < gnavg_top2:
+            # The roughness decreases above zmax (navg < nrep_top): nfit lies above
+            # navg, so keep gnavg2 below gnfit2.
+            gnavg2 = min(gnavg2, gnfit2 - 1.0e-8)
+        else:
+            # NOTE: known problem for "min" and "min-mean". This line assumes that
+            # the roughness increases above zmax (navg > nrep_top). Where it
+            # decreases (navg < nrep_top, which happens with spatially varying
+            # roughness), nfit lies above navg, so this line sets gnavg2 just above
+            # gnfit2 and ffit becomes large and negative (order -1e4 to -1e5). In
+            # SFINCS the roughness then steps from nrep_top to navg directly above
+            # zmax, instead of going there gradually. This is deliberately NOT fixed
+            # for "min" and "min-mean", for backward compatibility: their tables
+            # must stay identical to those of earlier versions. "mean" uses the
+            # corrected branch above.
+            gnavg2 = max(gnavg2, gnfit2 + 1.0e-8)
         ffit = (((gnavg2 - gnavg_top2) / (gnavg2 - gnfit2)) - 1) / (zfit - zmax)
 
     return zmin, zmax, havg, nrep, pwet, ffit, navg, zz

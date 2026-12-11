@@ -44,7 +44,6 @@ def build_subgrid_table_quadtree(
     zmin: float = -999999.0,
     zmax: float = 999999.0,
     weight_option: str = "min",
-    roughness_type: str = "manning",
     buffer_cells: int = 0,
     interp_method: str = "linear",
     write_dep_tif: bool = False,
@@ -53,6 +52,7 @@ def build_subgrid_table_quadtree(
     quiet: bool = True,
     progress_bar: object = None,
     logger: logging.Logger = None,
+    slope_tables: bool = False,
 ) -> xr.Dataset:
     subgrid_table = SubgridTableQuadtree()
 
@@ -73,7 +73,7 @@ def build_subgrid_table_quadtree(
         zmin=zmin,
         zmax=zmax,
         weight_option=weight_option,
-        roughness_type=roughness_type,
+        slope_tables=slope_tables,
         buffer_cells=buffer_cells,
         interp_method=interp_method,
         write_dep_tif=write_dep_tif,
@@ -109,7 +109,6 @@ class SubgridTableQuadtree:
         zmin: float = -999999.0,
         zmax: float = 999999.0,
         weight_option: str = "min",
-        roughness_type: str = "manning",
         buffer_cells: int = 0,
         interp_method: str = "linear",
         write_dep_tif: bool = False,
@@ -118,6 +117,7 @@ class SubgridTableQuadtree:
         quiet: bool = True,
         progress_bar: object = None,
         logger: logging.Logger = None,
+        slope_tables: bool = False,
     ):
         version = "1.0"
 
@@ -126,6 +126,11 @@ class SubgridTableQuadtree:
         if nr_subgrid_pixels % 2 != 0:
             raise ValueError(
                 "nr_subgrid_pixels must be an even number for subgrid table"
+            )
+
+        if weight_option not in ("min", "min-mean", "mean"):
+            raise ValueError(
+                f"weight_option must be 'min', 'min-mean' or 'mean', got '{weight_option}'"
             )
 
         time_start = time.time()
@@ -236,6 +241,14 @@ class SubgridTableQuadtree:
         self.z_zmax = np.zeros(npc, dtype=np.float32)
         self.z_volmax = np.zeros(npc, dtype=np.float32)
         self.z_level = np.zeros((nr_levels, npc), dtype=np.float32)
+        if slope_tables:
+            # Optional: mean bed plane of each cell and tables on the residual
+            # elevation (see process_block_cell_planes)
+            self.z_zmean = np.zeros(npc, dtype=np.float32)
+            self.z_dzbdx = np.zeros(npc, dtype=np.float32)
+            self.z_dzbdy = np.zeros(npc, dtype=np.float32)
+            self.z_volmax_res = np.zeros(npc, dtype=np.float32)
+            self.z_level_res = np.zeros((nr_levels, npc), dtype=np.float32)
         self.uv_zmin = np.zeros(npuv, dtype=np.float32)
         self.uv_zmax = np.zeros(npuv, dtype=np.float32)
         self.uv_havg = np.zeros((nr_levels, npuv), dtype=np.float32)
@@ -485,6 +498,30 @@ class SubgridTableQuadtree:
                         max_gradient,  # maximum gradient
                         crs.is_geographic,  # is geographic
                     )
+
+                    if slope_tables:
+                        (
+                            self.z_zmean[index_cells_in_block],
+                            self.z_dzbdx[index_cells_in_block],
+                            self.z_dzbdy[index_cells_in_block],
+                            self.z_volmax_res[index_cells_in_block],
+                            self.z_level_res[:, index_cells_in_block],
+                        ) = process_block_cell_planes(
+                            zg,  # depth array
+                            nr_cells_in_block,  # number of cells in this block
+                            n[index_cells_in_block],  # n index of cells in this block
+                            m[index_cells_in_block],  # m index of cells in this block
+                            yc,  # y coordinate of cells in this block
+                            bn0,  # first n index in this block
+                            bm0,  # first m index in this block
+                            dxp,  # pixel size in x direction
+                            dyp,  # pixel size in y direction
+                            refi,  # refinement factor
+                            nr_levels,  # number of levels
+                            max_gradient,  # maximum gradient
+                            crs.is_geographic,  # is geographic
+                            float(grid.attrs["rotation"]),  # grid rotation (degrees)
+                        )
 
                     if progress_bar:
                         progress_bar.set_value(ibt)
@@ -809,8 +846,7 @@ class SubgridTableQuadtree:
                         refi,  # refinement factor
                         nr_levels,  # number of levels
                         huthresh,  # huthresh
-                        weight_option,  # weight option ("min" or "mean")
-                        roughness_type,
+                        weight_option,  # weight option ("min", "min-mean" or "mean")
                     )
 
             # Create COG overviews for faster visualization
@@ -838,6 +874,52 @@ class SubgridTableQuadtree:
         self.ds["z_level"] = xr.DataArray(
             np.transpose(self.z_level), dims=["np", "levels"]
         )
+        if slope_tables:
+            self.ds["z_zmean"] = xr.DataArray(
+                self.z_zmean,
+                dims=["np"],
+                attrs={
+                    "long_name": "mean bed level of the subgrid pixels",
+                    "units": "m",
+                    "description": "zslope = z_dzbdx * (x - xc) + z_dzbdy * (y - yc) with (xc, yc) the cell centre; residual z' = z - z_zmean - zslope",
+                },
+            )
+            self.ds["z_dzbdx"] = xr.DataArray(
+                self.z_dzbdx,
+                dims=["np"],
+                attrs={
+                    "long_name": "mean bed slope in x direction",
+                    "units": "m/m",
+                    "description": "least-squares plane fit through the subgrid pixels of the cell, along true x (east), independent of grid rotation",
+                },
+            )
+            self.ds["z_dzbdy"] = xr.DataArray(
+                self.z_dzbdy,
+                dims=["np"],
+                attrs={
+                    "long_name": "mean bed slope in y direction",
+                    "units": "m/m",
+                    "description": "least-squares plane fit through the subgrid pixels of the cell, along true y (north), independent of grid rotation",
+                },
+            )
+            self.ds["z_volmax_res"] = xr.DataArray(
+                self.z_volmax_res,
+                dims=["np"],
+                attrs={
+                    "long_name": "volume at which the residual table is fully wet",
+                    "units": "m3",
+                    "description": "volume under a bed-parallel water surface at the highest residual pixel; the volume axis of z_level_res is 0 .. z_volmax_res",
+                },
+            )
+            self.ds["z_level_res"] = xr.DataArray(
+                np.transpose(self.z_level_res),
+                dims=["np", "levels"],
+                attrs={
+                    "long_name": "residual water level as function of volume",
+                    "units": "m",
+                    "description": "same construction as z_level but on the residual elevation z'; the water surface at a pixel is z_level_res + z_zmean + zslope",
+                },
+            )
         self.ds["uv_zmin"] = xr.DataArray(self.uv_zmin, dims=["npuv"])
         self.ds["uv_zmax"] = xr.DataArray(self.uv_zmax, dims=["npuv"])
         self.ds["uv_havg"] = xr.DataArray(
@@ -935,6 +1017,85 @@ def process_block_cells(
 
 
 @njit(cache=True)
+def process_block_cell_planes(
+    zg,  # array with bathy/topo values for this block
+    nr_cells_in_block,  # number of cells in this block
+    n,  # n index of cells in this block
+    m,  # m index of cells in this block
+    yc,  # y coordinate of cells in this block
+    bn0,  # first n index in this block
+    bm0,  # first m index in this block
+    dxp,  # pixel size in x direction
+    dyp,  # pixel size in y direction
+    refi,  # refinement factor
+    nr_levels,  # number of levels
+    max_gradient,  # maximum gradient
+    is_geographic,  # is geographic
+    rotation,  # grid rotation (degrees, counter-clockwise from true x)
+):
+    """Mean bed plane and residual volume table for a single block of cells.
+
+    Optional tables (``slope_tables``), in addition to those of
+    ``process_block_cells``: per cell the mean bed level, the mean bed slope in
+    true x and y, and a volume - level table on the residual elevation (the
+    pixel elevations minus the mean bed plane).
+    """
+
+    # Rotation of the grid axes, used to express the bed slope in true x/y
+    cosrot = np.cos(np.deg2rad(rotation))
+    sinrot = np.sin(np.deg2rad(rotation))
+
+    z_zmean = np.full((nr_cells_in_block), fill_value=np.nan, dtype=np.float32)
+    z_dzbdx = np.full((nr_cells_in_block), fill_value=np.nan, dtype=np.float32)
+    z_dzbdy = np.full((nr_cells_in_block), fill_value=np.nan, dtype=np.float32)
+    z_volmax_res = np.full((nr_cells_in_block), fill_value=np.nan, dtype=np.float32)
+    z_level_res = np.full(
+        (nr_levels, nr_cells_in_block), fill_value=np.nan, dtype=np.float32
+    )
+
+    for ic in range(nr_cells_in_block):
+        # Pixel indices for this cell
+        nn = (n[ic] - bn0) * refi
+        mm = (m[ic] - bm0) * refi
+
+        # Compute pixel size in metres
+        if is_geographic:
+            mean_lat = float(np.abs(yc[ic]))
+            dxpm = float(dxp * 111111.0 * np.cos(np.pi * mean_lat / 180.0))
+            dypm = float(dyp * 111111.0)
+        else:
+            dxpm = float(dxp)
+            dypm = float(dyp)
+
+        # Bathy/topo data for this cell
+        zgc = zg[nn : nn + refi, mm : mm + refi]
+
+        # Mean bed level and slope of the cell (least-squares plane through
+        # the pixels), slope computed along the grid axes and rotated to true
+        # x/y, and the residual elevation z' = z - zmean - zslope
+        zmean, dzbdm, dzbdn, zres = cell_plane(zgc, dxpm, dypm)
+        z_zmean[ic] = zmean
+        z_dzbdx[ic] = dzbdm * cosrot - dzbdn * sinrot
+        z_dzbdy[ic] = dzbdm * sinrot + dzbdn * cosrot
+
+        # Volume -> residual level table (same construction as z_level, on z').
+        # No lower clamp: residuals are centred on zero.
+        zr, vr, _, _ = subgrid_v_table(
+            zres.flatten(), dxpm, dypm, nr_levels, -1.0e6, max_gradient
+        )
+        z_volmax_res[ic] = vr[-1]
+        z_level_res[:, ic] = zr
+
+    return (
+        z_zmean,
+        z_dzbdx,
+        z_dzbdy,
+        z_volmax_res,
+        z_level_res,
+    )
+
+
+@njit(cache=True)
 def process_block_uv_points(
     zg,  # array with bathy/topo values for this block
     manning,  # array with manning values for this block
@@ -953,7 +1114,6 @@ def process_block_uv_points(
     nr_levels,  # number of levels
     huthresh,  # huthresh
     weight_option,  # weight option
-    roughness_type,  # roughness type (manning or chezy)
 ):
     """calculate subgrid properties for a single block of uv points"""
 
@@ -1020,11 +1180,9 @@ def process_block_uv_points(
             manning_uv,
             nr_levels,
             huthresh,
-            2,
             z_zmin_nm[ip],
             z_zmin_nmu[ip],
             weight_option,
-            roughness_type,
         )
 
         uv_zmin[ip] = zmin
