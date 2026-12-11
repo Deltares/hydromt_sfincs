@@ -318,10 +318,12 @@ class SfincsXmi(XmiWrapper):
 
         # Stash the delta in the kernel-side dzbext array, then apply
         self.dzbext[:] = dzb
-        self.update_bed_level()
-
-        # Reset dzbext so subsequent calls start from a clean slate
-        self.dzbext[:] = 0.0
+        try:
+            self.update_bed_level()
+        finally:
+            # Reset dzbext (also if the update fails), so that no pending
+            # delta is left in the kernel
+            self.dzbext[:] = 0.0
 
     def set_bed_level_change(
         self,
@@ -376,10 +378,12 @@ class SfincsXmi(XmiWrapper):
 
         # Push to kernel and apply
         self.dzbext[:] = dzb
-        self.update_bed_level()
-
-        # Reset dzbext so subsequent calls start from a clean slate
-        self.dzbext[:] = 0.0
+        try:
+            self.update_bed_level()
+        finally:
+            # Reset dzbext (also if the update fails), so that no pending
+            # delta is left in the kernel
+            self.dzbext[:] = 0.0
 
     def update_bed_level(self) -> None:
         """Apply ``self.dzbext`` to the SFINCS kernel's bed-level arrays.
