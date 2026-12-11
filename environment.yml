@@ -1,6 +1,6 @@
 # This environment installs HydroMT-SFINCS 2.0.0 with example and quadtree
 # dependencies.
-name: hydromt-sfincs
+name: hydromt-sfincs-test-3
 
 channels:
   - conda-forge
@@ -10,7 +10,7 @@ dependencies:
   - datashader                    # to run quadtree workflows
   - descartes                     # to run examples
   - ffmpeg                        # to run examples (animation)
-  - hydromt-sfincs=2.0.0
+  - hydromt_sfincs=2.0.0
   # - git
   - jupyterlab                    # to run examples
   - matplotlib                    # to run examples
