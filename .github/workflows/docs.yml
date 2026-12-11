@@ -59,13 +59,18 @@ jobs:
 
       - name: Execute notebooks
         run: |
+          conda activate hydromt-examples
           failed=0
           for notebook in examples/*.ipynb; do
-            if ! mamba run -n hydromt-examples jupyter nbconvert \
+            if jupyter nbconvert \
               --to notebook --execute \
               --ExecutePreprocessor.force_raise_errors=True \
               --ExecutePreprocessor.timeout=600 \
               --output-dir="$GITHUB_WORKSPACE/executed-examples" "$notebook"; then
+              echo "Passed: $notebook"
+            else
+              status=$?
+              echo "::error::$notebook exited with status $status"
               failed=1
             fi
           done
@@ -73,7 +78,8 @@ jobs:
 
       - name: Check rendered plots and animation
         run: |
-          mamba run -n hydromt-examples python - <<'PY'
+          conda activate hydromt-examples
+          python - <<'PY'
           from pathlib import Path
           import nbformat
 
@@ -97,6 +103,12 @@ jobs:
                   ), "No inline video rendered"
               print(f"Verified rendered output: {name}")
           PY
+
+      - name: Build HTML docs
+        if: matrix.profile == 'doc'
+        run: |
+          conda activate hydromt-examples
+          sphinx-build docs docs/_build/html -b html -W
 
       - name: Save executed notebooks
         if: always()
