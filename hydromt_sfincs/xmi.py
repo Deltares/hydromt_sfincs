@@ -250,7 +250,6 @@ class SfincsXmi(XmiWrapper):
         y: np.ndarray | None = None,
         z: np.ndarray | None = None,
         zb0: np.ndarray | None = None,
-        update_water_level: bool = False,
     ) -> None:
         """Set the bed level by interpolating regular-grid data to the SFINCS grid.
 
@@ -276,13 +275,16 @@ class SfincsXmi(XmiWrapper):
             ``(len(y), len(x))``.
         zb0 : numpy.ndarray, optional
             If provided, *z* is added to *zb0* rather than used directly.
-        update_water_level : bool, optional
-            If ``True``, the water surface is adjusted by the same amount as
-            the bed level change.  Defaults to ``False``.
 
         Returns
         -------
         None
+
+        Notes
+        -----
+        The kernel lifts the water surface over the moving wet cells in
+        ``update_bed_level``; do not change ``zs`` for the bed level change
+        yourself.
         """
 
         if x is None or y is None or z is None:
@@ -318,9 +320,6 @@ class SfincsXmi(XmiWrapper):
         self.dzbext[:] = dzb
         self.update_bed_level()
 
-        if update_water_level:
-            self.zs += dzb
-
         # Reset dzbext so subsequent calls start from a clean slate
         self.dzbext[:] = 0.0
 
@@ -329,7 +328,6 @@ class SfincsXmi(XmiWrapper):
         x: np.ndarray | None = None,
         y: np.ndarray | None = None,
         dz: np.ndarray | None = None,
-        update_water_level: bool = False,
     ) -> None:
         """Apply an incremental bed level change to the current bed level.
 
@@ -353,13 +351,16 @@ class SfincsXmi(XmiWrapper):
             ``(len(y), len(x))``, relative to the current bed level (i.e.
             an incremental delta).  Cells outside the source grid do not
             change.
-        update_water_level : bool, optional
-            If ``True``, the water surface is adjusted by the same delta.
-            Defaults to ``False``.
 
         Returns
         -------
         None
+
+        Notes
+        -----
+        The kernel lifts the water surface over the moving wet cells in
+        ``update_bed_level``; do not change ``zs`` for the bed level change
+        yourself.
         """
 
         if x is None or y is None or dz is None:
@@ -376,9 +377,6 @@ class SfincsXmi(XmiWrapper):
         # Push to kernel and apply
         self.dzbext[:] = dzb
         self.update_bed_level()
-
-        if update_water_level:
-            self.zs += dzb
 
         # Reset dzbext so subsequent calls start from a clean slate
         self.dzbext[:] = 0.0
