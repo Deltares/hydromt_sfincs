@@ -15,6 +15,9 @@ Added
 -----
 - ``SfincsSubgridTable.create`` and ``SfincsQuadtreeSubgridTable.create``: optional ``slope_tables`` (default ``False``). When on, the (netcdf) subgrid file also has the mean bed plane of each cell (``z_zmean``, ``z_dzbdx``, ``z_dzbdy``; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (``z_level_res``, ``z_volmax_res``), as used by slope-based flood mapping.
 
+- ``workflows.flood_map.FloodMap``: flood depth maps on a topobathy COG from SFINCS map output, with a ``"level"`` method (horizontal water surface per cell) and a ``"slope"`` method for sheet flow on sloping terrain, which reconstructs a bed-parallel water surface per cell from the subgrid cell volume (``zvolmax``) and the subgrid ``slope_tables``. Surface modes ``"cell"``, ``"blend"`` (default) and ``"trend"``; cells that keep a horizontal surface (sea, submerged, non-planar or ponded cells) hold their volume on the topobathy pixels. ``set_cell_layout`` maps the 2-D output of regular and single-level quadtree grids to cells.
+- ``workflows.flood_map.apply_structures_to_index_cog``: structure-aware index COG (thin dams, weirs, flood walls), so that a flood map does not put water on the wrong side of a structure or interpolate across it. ``create_index_cog`` (and the ``create_index_cog`` methods of the regular and quadtree grid) can make such an index in one step with the new ``structures`` argument: ``"model"`` for the thin dams and weirs of the model, or a list of lines; by default the plain index is written as before.
+
 Changed
 -------
 - Subgrid ``weight_option`` is now the only setting for the conveyance at u/v points, with the values ``"min"`` (default, unchanged), ``"min-mean"`` (was ``"mean"``) and ``"mean"`` (was ``"all"``). Note that ``"mean"`` now has a different meaning; ``"all"`` is no longer accepted.
