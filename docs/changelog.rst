@@ -14,16 +14,26 @@ Unreleased
 Added
 -----
 - ``SfincsUrbanDrainageAreas`` (``model.urban_drainage_areas``): urban drainage zones of SFINCS v2026.02 (``urbfile``). Each zone is a polygon of type ``piped_drainage`` or ``injection_well`` with its settings (outfall, design precipitation or maximum outfall rate, injection rate, ...). Read and written as a TOML ``sfincs.urb`` file with the zone polygons in ``.pol`` files; ``create`` builds the zones from a polygon dataset. Adds ``tomli_w`` as a dependency for writing TOML.
+- ``hydromt_sfincs.xmi`` with ``SfincsXmi``, a wrapper around ``xmipy.XmiWrapper`` to run SFINCS through its shared library (including bed level updates and external fluxes during a run). It needs the optional dependency ``xmipy`` (``pip install hydromt_sfincs[xmi]``).
+- ``SfincsSubgridTable.create`` and ``SfincsQuadtreeSubgridTable.create``: optional ``slope_tables`` (default ``False``). When on, the (netcdf) subgrid file also has the mean bed plane of each cell (``z_zmean``, ``z_dzbdx``, ``z_dzbdy``; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (``z_level_res``, ``z_volmax_res``), as used by slope-based flood mapping.
 
 Changed
 -------
+- Subgrid ``weight_option`` is now the only setting for the conveyance at u/v points, with the values ``"min"`` (default, unchanged), ``"min-mean"`` (was ``"mean"``) and ``"mean"`` (was ``"all"``). Note that ``"mean"`` now has a different meaning; ``"all"`` is no longer accepted.
+- Subgrid ``weight_option="mean"`` (was ``"all"``): the conveyance depth at a u/v point is capped at the head over the face bed (the lowest pixel of the shallower side), so it starts at ``huthresh`` in the bottom level instead of at the mean depth of the whole u/v box. Tables made with ``"min"`` and ``"min-mean"`` (was ``"mean"``) are unchanged.
 
 Fixed
 -----
+- ``create_index_cog`` now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs.
 - ``SfincsQuadtreeInitialConditions.create`` failed with its default ``reproj_method='average'``, which xugrid does not accept; the default is now ``'mean'``.
 
 Deprecated
 ----------
+
+Removed
+-------
+- ``q_table_option`` of ``SfincsSubgridTable.create`` and the old weighting method (``q_table_option=1``, for SFINCS < v2.1.1) of the conveyance at u/v points.
+- Chezy roughness (``roughness_type``) in the subgrid tables of quadtree models (``build_subgrid_table_quadtree``, ``SubgridTableQuadtree.build``, ``subgrid_q_table``); the roughness is always Manning's n.
 
 
 v2.0.0 (02-11-2026)

@@ -5,12 +5,59 @@ from os.path import join
 import numpy as np
 import pytest
 import rasterio
+from affine import Affine
 
+from hydromt_sfincs import SfincsModel
 from hydromt_sfincs.workflows.cog import create_index_cog, create_topobathy_cog
 from hydromt_sfincs.workflows.downscaling import make_index_cog
 
 RES = 200.0
 ELEVATION_LIST = [{"elevation": "merit_hydro"}]
+
+
+@pytest.mark.parametrize("dem_rotation", [0, 30])
+def test_index_cog_uses_full_dem_transform(tmp_path, dem_rotation):
+    model = SfincsModel(root=tmp_path / "model", mode="w", write_gis=False)
+    model.grid.create(
+        x0=500000,
+        y0=5000000,
+        dx=150,
+        dy=150,
+        nmax=3,
+        mmax=5,
+        rotation=30,
+        epsg=32631,
+    )
+    transform = (
+        Affine.translation(500000, 5000000)
+        * Affine.rotation(dem_rotation)
+        * Affine.translation(-50, -50)
+        * Affine.scale(25)
+    )
+    width, height = 34, 22
+    dem = tmp_path / "dem.tif"
+    with rasterio.open(
+        dem,
+        "w",
+        driver="GTiff",
+        width=width,
+        height=height,
+        count=1,
+        dtype="float32",
+        crs=model.crs,
+        transform=transform,
+    ) as dst:
+        dst.write(np.zeros((height, width), dtype="float32"), 1)
+
+    output = tmp_path / "index.tif"
+    create_index_cog(model, output, dem, nrmax=8)
+    cols, rows = np.meshgrid(np.arange(width), np.arange(height))
+    x, y = transform * (cols + 0.5, rows + 0.5)
+    expected = np.asarray(model.grid.get_indices_at_points(x, y))
+    with rasterio.open(output) as src:
+        expected[expected == -999] = src.nodata
+        np.testing.assert_array_equal(src.read(1), expected)
+        assert src.transform == transform
 
 
 @pytest.mark.parametrize("model_fixture", ["model", "quadtree_model"])
