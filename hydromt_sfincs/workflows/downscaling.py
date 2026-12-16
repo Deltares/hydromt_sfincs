@@ -569,7 +569,9 @@ def _open_result_da(fn, name):
         str(fn), masked=True, chunks={"band": 1, "y": 2048, "x": 2048}
     )
     if "band" in da.dims:
+        close = da.close
         da = da.squeeze("band", drop=True)
+        da.set_close(close)
     da.name = name
     return da
 
@@ -1009,9 +1011,7 @@ def _downscale_floodmap_da(
         zs_vals = zs_numpy[idx]
         zs_vals[no_data_mask] = np.nan
 
-        zs_on_dep = xr.DataArray(
-            zs_vals, dims=["y", "x"], coords={"y": dep.y, "x": dep.x}
-        )
+        zs_on_dep = xr.DataArray(zs_vals, dims=["y", "x"], coords=dep.coords)
         zs_on_dep.raster.set_nodata(np.nan)
         zs_on_dep.raster.set_crs(dep.raster.crs)
     else:

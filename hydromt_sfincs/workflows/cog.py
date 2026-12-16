@@ -279,6 +279,7 @@ def create_index_cog(
         for this SFINCS model and the topobathy file provided.
     filename_topobathy : Union[str, Path],
         The filename of the topobathy file from which to read the coordinates.
+        Its full affine transform is used, including rotation and shear.
     nrmax : int, optional
         The maximum number of cells in a block, by default 2000.
     nodata : int, optional
@@ -365,9 +366,8 @@ def create_index_cog(
             window = Window(bm0, bn0, bm1 - bm0, bn1 - bn0)
 
             # Calculate the coordinates of the center of each pixel in the block
-            x_coords = dem_transform[2] + (np.arange(bm0, bm1) + 0.5) * dem_transform[0]
-            y_coords = dem_transform[5] + (np.arange(bn0, bn1) + 0.5) * dem_transform[4]
-            xx, yy = np.meshgrid(x_coords, y_coords)
+            cols, rows = np.meshgrid(np.arange(bm0, bm1), np.arange(bn0, bn1))
+            xx, yy = dem_transform * (cols + 0.5, rows + 0.5)
 
             # Convert DEM coordinates to SFINCS grid CRS
             xx, yy = proj.transform(xx, yy)
