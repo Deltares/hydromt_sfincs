@@ -1,5 +1,6 @@
 """Tests for the SfincsUrbanDrainageAreas component."""
 
+import shutil
 import tomllib
 
 import geopandas as gpd
@@ -7,6 +8,9 @@ import numpy as np
 import pytest
 from shapely.geometry import Polygon
 
+from hydromt_sfincs import SfincsModel
+
+from .conftest import TESTMODELDIR
 
 # ---------------------------------------------------------------------------
 # Fixtures — synthetic zones in the Charleston-like test region
@@ -247,18 +251,18 @@ def test_urban_drainage_areas_merge_rejects_existing_name(model_config, zones_gd
 
 def test_urban_drainage_areas_create(model_config, zones_gdf):
     """create(): zones from a GeoDataFrame in another CRS, without name and
-    polygon_file columns; sets urbfile in the config."""
+    polygon_file columns; sets urbfile and the polygon file itself."""
     comp = model_config.urban_drainage_areas
     source = zones_gdf.drop(columns=["name", "polygon_file"]).to_crs(4326)
     assert model_config.config.get("urbfile") is None
 
-    comp.create(source, polygon_file="zones.pol")
+    comp.create(source)
 
     data = comp.data
     assert data.crs == model_config.crs
     assert comp.nr_areas == 2
     assert list(data["name"]) == ["urb_0001", "urb_0002"]
-    assert set(data["polygon_file"]) == {"zones.pol"}
+    assert set(data["polygon_file"]) == {"sfincs.pol"}
     assert list(data["type"]) == ["piped_drainage", "injection_well"]
     assert model_config.config.get("urbfile") == "sfincs.urb"
     # the piped zone keeps its outfall (given in the model CRS) and settings
@@ -288,3 +292,82 @@ def test_urban_drainage_areas_may_reach_beyond_the_domain(model_config, zones_gd
     assert list(comp.data["name"]) == ["downtown"]
     with pytest.raises(ValueError, match="overlap the model domain"):
         comp.set(outside, merge=False)
+
+
+def test_urban_drainage_areas_create_per_type(model_config, zones_gdf):
+    """create_piped_drainage / create_injection_well: plain polygons with the
+    settings as arguments; two calls in a row; a column value goes first."""
+    comp = model_config.urban_drainage_areas
+    polygons = zones_gdf[["geometry"]]
+    x, y = zones_gdf["outfall_x"].iloc[0], zones_gdf["outfall_y"].iloc[0]
+
+    comp.create_piped_drainage(polygons.iloc[[0]], design_precip=20.0, outfall=(x, y))
+    comp.create_injection_well(
+        polygons.iloc[[1]], injection_rate=0.5, maximum_capacity=5000.0
+    )
+
+    data = comp.data
+    # the second call adds to the first, with a name that is not in use yet
+    assert list(data["name"]) == ["urb_0001", "urb_0002"]
+    assert list(data["type"]) == ["piped_drainage", "injection_well"]
+    assert set(data["polygon_file"]) == {"sfincs.pol"}
+    assert model_config.config.get("urbfile") == "sfincs.urb"
+    assert data["design_precip"].iloc[0] == 20.0
+    assert data["outfall_x"].iloc[0] == pytest.approx(x)
+    assert data["injection_rate"].iloc[1] == 0.5
+    # settings that were not given get the SFINCS default
+    assert data["h_threshold"].tolist() == [0.0, 0.0]
+
+    # per area: a value in a column goes before the argument, and a zone with
+    # max_outfall_rate does not get the design_precip of the call as well
+    source = polygons.copy()
+    source["design_precip"] = [5.0, np.nan]
+    source["max_outfall_rate"] = [np.nan, 2.0]
+    comp.create_piped_drainage(
+        source, design_precip=20.0, include_outfall=False, merge=False
+    )
+    assert comp.data["design_precip"].iloc[0] == 5.0
+    assert np.isnan(comp.data["design_precip"].iloc[1])
+    assert comp.data["max_outfall_rate"].iloc[1] == 2.0
+
+    # the required settings are still checked
+    with pytest.raises(ValueError, match="injection_rate"):
+        comp.create_injection_well(polygons, maximum_capacity=5000.0, merge=False)
+
+
+def test_urban_drainage_areas_boolean_values(model_config, zones_gdf):
+    """Text booleans are read by their meaning; anything else is refused."""
+    comp = model_config.urban_drainage_areas
+    gdf = zones_gdf.copy()
+    gdf["check_valve"] = ["False", "true"]
+    gdf["include_outfall"] = ["0", "yes"]
+    comp.set(gdf, merge=False)
+    assert comp.data["check_valve"].tolist() == [False, True]
+    assert comp.data["include_outfall"].tolist() == [False, True]
+    assert comp.data["check_valve"].dtype == bool
+
+    gdf["check_valve"] = ["maybe", "true"]
+    with pytest.raises(ValueError, match="check_valve"):
+        comp.set(gdf, merge=False)
+
+
+def test_urban_drainage_areas_existing_areas_are_kept(zones_gdf, tmp_path):
+    """Adding an area to an existing model, without looking at the component
+    first, keeps the areas that are in the urb file."""
+    root = tmp_path / "model"
+    shutil.copytree(TESTMODELDIR, root)
+
+    def open_model() -> SfincsModel:
+        mod = SfincsModel(root=str(root), mode="r+")
+        mod.config.read()
+        return mod
+
+    mod = open_model()
+    mod.urban_drainage_areas.set(zones_gdf.iloc[[0]], merge=False)
+    mod.urban_drainage_areas.write()
+    mod.config.write()
+
+    # open the model again and add an area right away
+    mod = open_model()
+    mod.urban_drainage_areas.set(zones_gdf.iloc[[1]], merge=True)
+    assert mod.urban_drainage_areas.list_names == ["downtown", "north_well_field"]
