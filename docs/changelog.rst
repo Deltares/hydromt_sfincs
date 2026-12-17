@@ -23,6 +23,7 @@ Changed
 
 Fixed
 -----
+- Use ``matplotlib-base`` for the docs and examples environments to avoid installing the unnecessary Qt backend.
 - ``create_index_cog`` now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs.
 - ``SfincsQuadtreeInitialConditions.create`` failed with its default ``reproj_method='average'``, which xugrid does not accept; the default is now ``'mean'``.
 
