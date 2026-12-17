@@ -702,6 +702,8 @@ class SfincsDrainageStructures(ModelComponent):
                     "expected 1 (pump), 2 (simple culvert), 4 (gate) or 5 "
                     "(detailed culvert)."
                 )
+        _check_choices(gdf, "direction", _DIRECTIONS)
+        _check_choices(gdf, "shape", _SHAPES)
 
         # Drop the structures outside of the model region. A structure links
         # the cells at its two ends: these must be in the model. The line
@@ -748,6 +750,7 @@ class SfincsDrainageStructures(ModelComponent):
         discharge: float = 0.0,
         flow_coef: float = None,
         width: float = 10.0,
+        *,
         height: float = 2.0,
         sill_elevation: float = 0.0,
         mannings_n: float = None,
@@ -776,6 +779,9 @@ class SfincsDrainageStructures(ModelComponent):
         :meth:`create_pump`, :meth:`create_culvert_simple`,
         :meth:`create_culvert` and :meth:`create_gate` have only the
         arguments of that type and check that the required ones are given.
+
+        The arguments after ``width`` are keyword-only: their order is not
+        that of the former version.
 
         Adds model layer:
 
@@ -870,7 +876,7 @@ class SfincsDrainageStructures(ModelComponent):
         if closing_time is not None:
             opening_duration = closing_time
             closing_duration = closing_time
-        if (zmin is not None or zmax is not None) and not rules:
+        if (zmin is not None or zmax is not None) and rules is None:
             # the legacy gate: open while the water level is between zmin and zmax
             lower = 0.0 if zmin is None else float(zmin)
             upper = 1.0 if zmax is None else float(zmax)
@@ -898,7 +904,7 @@ class SfincsDrainageStructures(ModelComponent):
         ).to_crs(self.model.crs)
 
         # Input in the form of the former version: a "discharge" or "par1" ..
-        # "par6" column, or the deprecated ``alpha`` argument
+        # "par6" column, or one of the deprecated arguments
         par_columns = [c for c in gdf_in.columns if c in _LEGACY_PAR_COLUMNS]
         if par_columns:
             warnings.warn(
@@ -909,17 +915,15 @@ class SfincsDrainageStructures(ModelComponent):
                 DeprecationWarning,
                 stacklevel=2,
             )
-        legacy_input = (
-            alpha is not None or bool(par_columns) or "discharge" in gdf_in.columns
-        )
+        legacy_input = bool(used) or bool(par_columns) or "discharge" in gdf_in.columns
         if stype == "culvert" and legacy_input and "type" not in gdf_in.columns:
             # "culvert" was the lumped one-coefficient culvert, which is now
             # "culvert_simple"; "culvert" is the detailed culvert of SFINCS v2026.02
             warnings.warn(
                 "drainage_structures.create: stype 'culvert' with a discharge / par1 "
-                "column or 'alpha' is read as 'culvert_simple' (the former meaning of "
-                "'culvert'). Use stype='culvert_simple'; 'culvert' is now the detailed "
-                "culvert.",
+                "column or a deprecated argument is read as 'culvert_simple' (the "
+                "former meaning of 'culvert'). Use stype='culvert_simple'; 'culvert' "
+                "is now the detailed culvert.",
                 DeprecationWarning,
                 stacklevel=2,
             )
@@ -1026,6 +1030,9 @@ class SfincsDrainageStructures(ModelComponent):
                 given = values.notna().values
                 if given.any():
                     gdf.loc[given, col] = values.values[given]
+        # the former check valve (type 3) flows one way, whatever the column says
+        if any(one_way):
+            gdf.loc[one_way, "direction"] = "positive"
         # ... and its rules: a row that has a list of rules in the column (also an
         # empty one) keeps it, e.g. when the structures of this component are
         # passed in again after an edit. Rows without a value use the argument.
@@ -1364,6 +1371,7 @@ class SfincsDrainageStructures(ModelComponent):
             if missing(value, columns).any():
                 problems.append(name)
         if barrel is not None:
+            _check_choices(gdf, "shape", _SHAPES)
             shape = settings.get("shape") or "rectangular"
             shapes = pd.Series(str(shape).lower(), index=gdf.index)
             if "shape" in gdf.columns:
@@ -1425,6 +1433,22 @@ class SfincsDrainageStructures(ModelComponent):
 
 
 # ----- helpers ----------------------------------------------------------
+
+
+def _check_choices(gdf: gpd.GeoDataFrame, column: str, choices: tuple) -> None:
+    """Raise a ValueError for a value in ``column`` that is not one of ``choices``.
+
+    Rows without a value (None, NaN or an empty string) are not checked.
+    """
+    if column not in gdf.columns:
+        return
+    values = gdf[column].dropna().astype(str).str.strip().str.lower()
+    bad = sorted(set(values[(values != "") & ~values.isin(choices)]))
+    if bad:
+        raise ValueError(
+            f"Unsupported {column}(s) {bad} for drainage structures; expected one "
+            f"of {', '.join(choices)}."
+        )
 
 
 def _is_toml(filename: Path) -> bool:

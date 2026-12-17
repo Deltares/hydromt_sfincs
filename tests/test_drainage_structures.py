@@ -681,6 +681,39 @@ def test_set_rejects_unknown_type(model_config):
     comp = model_config.drainage_structures
     with pytest.raises(ValueError, match="Unsupported drainage structure type"):
         comp.set(_lines((SRC_1, SRC_2), type=[99]), merge=False)
+    # ... and an unknown shape or direction in a column
+    with pytest.raises(ValueError, match="Unsupported shape"):
+        comp.create_culvert(
+            _lines((SRC_1, SRC_2), shape=["triangle"]),
+            width=1.0,
+            height=1.0,
+            invert_1=0.0,
+            invert_2=0.0,
+        )
+    with pytest.raises(ValueError, match="Unsupported direction"):
+        comp.create(_lines((SRC_1, SRC_2), direction=["up"]), stype="culvert_simple")
+
+
+def test_create_former_calls(model_config):
+    """Calls in the form of the former version: the arguments that moved are
+    keyword-only, a check valve stays one way, any deprecated argument keeps
+    the former meaning of "culvert", and an empty list of rules is kept."""
+    comp = model_config.drainage_structures
+    line = (SRC_1, SRC_2)
+    # was: locations, stype, discharge, alpha, width, sill_elevation, ...
+    with pytest.raises(TypeError):
+        comp.create(_lines(line), "gate", 0.0, 1.0, 5.0, -1.0)
+
+    comp.create(_lines(line, type=[3], direction=["both"]), merge=False)
+    assert comp.data.at[0, "direction"] == "positive"
+
+    with pytest.warns(DeprecationWarning):
+        comp.create(_lines(line), stype="culvert", manning_n=0.02, merge=False)
+    assert comp.data.at[0, "type"] == 2
+
+    with pytest.warns(DeprecationWarning):
+        comp.create(_lines(line), stype="gate", zmin=0.5, rules=[], merge=False)
+    assert comp.data.at[0, "rules"] == []
 
 
 def test_create_per_type(model_config):
