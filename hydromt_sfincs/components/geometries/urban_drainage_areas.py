@@ -640,13 +640,10 @@ class SfincsUrbanDrainageAreas(ModelComponent):
         source has a ``type`` column. ``settings`` holds the values for the
         whole call; a value in a column of the source takes precedence.
         """
-        gdf = (
-            self.data_catalog.get_geodataframe(
-                locations, geom=self.model.region, **kwargs
-            )
-            .to_crs(self.model.crs)
-            .copy()
-        )
+
+        gdf = self.data_catalog.get_geodataframe(
+            locations, geom=self.model.region, **kwargs
+        ).to_crs(self.model.crs)
 
         if zone_type is None:
             if "type" not in gdf.columns:
