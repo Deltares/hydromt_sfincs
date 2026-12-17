@@ -627,13 +627,14 @@ def test_create_gate_flow_coef(model_config):
     comp = model_config.drainage_structures
     comp.create(_lines((SRC_1, SRC_2)), stype="gate", flow_coef=0.9, merge=False)
     assert comp.data.at[0, "flow_coef"] == 0.9
-    # without the argument: the SFINCS defaults, 1.0 for a gate and a simple
-    # culvert and 0.6 for a detailed culvert; a gate takes 600 s to open
+    # without the argument: the SFINCS defaults, 1.0 for a gate and 0.6 for a
+    # detailed culvert, and 0.5 for a simple culvert, as it was; a gate takes
+    # 600 s to open
     comp.create(_lines((SRC_1, SRC_2)), stype="gate", merge=False)
     assert comp.data.at[0, "flow_coef"] == 1.0
     assert comp.data.at[0, "opening_duration"] == 600.0
     comp.create(_lines((SRC_1_B, SRC_2_B)), stype="culvert_simple", merge=False)
-    assert comp.data.at[0, "flow_coef"] == 1.0
+    assert comp.data.at[0, "flow_coef"] == 0.5
     comp.create(_lines((SRC_1_B, SRC_2_B)), stype="culvert", merge=False)
     assert comp.data.at[0, "flow_coef"] == 0.6
 

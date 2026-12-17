@@ -65,10 +65,14 @@ _DEFAULTS: dict = {
     "obs_2_y": np.nan,
 }
 
-# SFINCS defaults that depend on the structure type: a gate opens and closes
-# in 600 s (the other types at once), and a detailed culvert has the discharge
-# coefficient of an orifice and the roughness of a concrete barrel.
+# Defaults that depend on the structure type: a gate opens and closes in
+# 600 s (the other types at once), and a detailed culvert has the discharge
+# coefficient of an orifice and the roughness of a concrete barrel (the SFINCS
+# defaults). SFINCS requires the flow coefficient of a simple culvert, which
+# lumps the size of the culvert and has no natural default; 0.5 is the default
+# of hydromt_sfincs before the TOML format (the former ``alpha``).
 _TYPE_DEFAULTS: dict = {
+    2: {"flow_coef": 0.5},
     4: {"opening_duration": 600.0, "closing_duration": 600.0},
     5: {"flow_coef": 0.6, "mannings_n": 0.013},
 }
@@ -804,9 +808,10 @@ class SfincsDrainageStructures(ModelComponent):
         discharge : float, optional
             Pump discharge (m3/s), by default 0.0.
         flow_coef : float, optional
-            Flow (discharge) coefficient of a culvert or gate. By default the
-            SFINCS default: 0.6 for a detailed culvert, 1.0 for a simple
-            culvert and a gate.
+            Flow (discharge) coefficient of a culvert or gate. By default 0.5
+            for a simple culvert (as before; it depends on the size of the
+            culvert, so give it), and the SFINCS default for the others: 0.6
+            for a detailed culvert, 1.0 for a gate.
         width : float, optional
             Gate width or culvert width (m), by default 10.0.
         height : float, optional
