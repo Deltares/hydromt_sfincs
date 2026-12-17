@@ -337,6 +337,17 @@ class SfincsUrbanDrainageAreas(ModelComponent):
             if isinstance(default, bool) and col in gdf.columns:
                 gdf[col] = [_to_bool(v, default, col) for v in gdf[col]]
 
+        # The name as it is written to the files and read back: a string
+        # without leading or trailing blanks. Normalise before the checks, so
+        # that 1 and "1", or "a" and " a ", count as the same name.
+        no_name = gdf["name"].isna() | (gdf["name"].astype(str).str.strip() == "")
+        if no_name.any():
+            raise ValueError(
+                "Urban drainage areas need a name; missing or blank in row(s): "
+                f"{list(gdf.index[no_name])}"
+            )
+        gdf["name"] = gdf["name"].astype(str).str.strip()
+
         if gdf["name"].duplicated().any():
             dups = gdf.loc[gdf["name"].duplicated(), "name"].tolist()
             raise ValueError(f"Duplicate zone name(s): {dups}")
