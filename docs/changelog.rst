@@ -25,6 +25,7 @@ Fixed
 -----
 - ``create_index_cog`` now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs.
 - ``SfincsQuadtreeInitialConditions.create`` failed with its default ``reproj_method='average'``, which xugrid does not accept; the default is now ``'mean'``.
+- ``merge_multi_dataarrays`` now correctly applies ``zmin`` and ``zmax`` before adding the ``offset``, fixing incorrect results when both are used.
 
 Deprecated
 ----------
