@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import tomli_w
 import tomllib
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 
 from hydromt import hydromt_step
 from hydromt.model.components import ModelComponent
@@ -106,16 +106,6 @@ class SfincsDikeBreaches(ModelComponent):
         if self.data.empty:
             return []
         return [_name(row, i) for i, (_, row) in enumerate(self.data.iterrows())]
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
-
-    def _initialize(self, skip_read: bool = False) -> None:
-        if self._data is None:
-            self._data = gpd.GeoDataFrame()
-            if self.root.is_reading_mode() and not skip_read:
-                self.read()
 
     # ------------------------------------------------------------------
     # Read
@@ -227,23 +217,7 @@ class SfincsDikeBreaches(ModelComponent):
         )
         abs_file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        with open(abs_file_path, "wb") as f:
-            tomli_w.dump({"src_structure": self._to_toml_tables()}, f)
-
-        if self.model.write_gis:
-            # GeoJSON fields cannot hold lists: the rules go in as a JSON string
-            gis_gdf = self.data.copy()
-            gis_gdf["rules"] = gis_gdf["rules"].apply(
-                lambda r: json.dumps(r) if isinstance(r, list) else ""
-            )
-            writers.write_vector(
-                gis_gdf,
-                name="dkb",
-                root=join(self.model.root.path, "gis"),
-            )
-
-    def _to_toml_tables(self) -> list[dict]:
-        """The dike breaches as a list of ``[[src_structure]]`` tables."""
+        # One [[src_structure]] table per dike breach
         tables: list[dict] = []
         for i, (_, row) in enumerate(self.data.iterrows()):
             coords = list(row.geometry.coords)
@@ -269,7 +243,21 @@ class SfincsDikeBreaches(ModelComponent):
             if rules:
                 entry["rule"] = rules
             tables.append(entry)
-        return tables
+
+        with open(abs_file_path, "wb") as f:
+            tomli_w.dump({"src_structure": tables}, f)
+
+        if self.model.write_gis:
+            # GeoJSON fields cannot hold lists: the rules go in as a JSON string
+            gis_gdf = self.data.copy()
+            gis_gdf["rules"] = gis_gdf["rules"].apply(
+                lambda r: json.dumps(r) if isinstance(r, list) else ""
+            )
+            writers.write_vector(
+                gis_gdf,
+                name="dkb",
+                root=join(self.model.root.path, "gis"),
+            )
 
     # ------------------------------------------------------------------
     # Set / delete / clear
@@ -283,7 +271,10 @@ class SfincsDikeBreaches(ModelComponent):
         gdf : gpd.GeoDataFrame
             LineStrings (``src_1`` to ``src_2``) in the model CRS, with the
             columns ``z_crest``, ``z_min``, ``B0`` and ``t0``. The other columns
-            of :attr:`data` are optional.
+            of :attr:`data` are optional. The observation points
+            (``obs_1_x``, ``obs_1_y``, ``obs_2_x``, ``obs_2_y``) are in the model
+            CRS. Dike breaches that do not have both end points within the
+            model domain are dropped.
         merge : bool
             If True, add to the existing dike breaches; if False, replace them.
         """
@@ -300,16 +291,29 @@ class SfincsDikeBreaches(ModelComponent):
                 "Dike breaches need the columns " + ", ".join(missing) + "."
             )
 
-        # Drop the dike breaches outside of the model region. A breach line
-        # that is partly outside (over cells that were cut from the grid, or
-        # past the edge) is kept: SFINCS uses the cell faces it crosses.
-        within = gdf.intersects(self.model.region.union_all())
+        # Drop the dike breaches that do not have both end points in the model
+        # region: SFINCS looks up the grid cell of src_1 and of src_2 and skips a
+        # structure when one of them is not in an active cell. The line in
+        # between may cross cells that were cut from the grid.
+        region = self.model.region.union_all()
+        ends = [
+            gpd.GeoSeries(
+                [Point(line.coords[k]) for line in gdf.geometry],
+                index=gdf.index,
+                crs=gdf.crs,
+            )
+            for k in (0, -1)
+        ]
+        within = ends[0].within(region) & ends[1].within(region)
         if not within.any():
-            raise ValueError("None of the dike breaches fall within the model domain.")
+            raise ValueError(
+                "None of the dike breaches have both end points within the model domain."
+            )
         if not within.all():
             removed = gdf[~within]
             logger.info(
-                "Some dike breaches fall outside the model domain and are removed: %s",
+                "Some dike breaches do not have both end points within the model "
+                "domain and are removed: %s",
                 list(removed["name"]) if "name" in gdf.columns else list(removed.index),
             )
             gdf = gdf[within]
@@ -369,74 +373,6 @@ class SfincsDikeBreaches(ModelComponent):
     # Create
     # ------------------------------------------------------------------
 
-    def _resolve_obs_points(
-        self,
-        obs: Optional[Union[list, gpd.GeoDataFrame, str, Path]],
-        n: int,
-    ) -> Optional[list]:
-        """Turn ``obs`` into a list of ``n`` ``(x, y)`` tuples, or ``None``.
-
-        ``obs`` is ``None``, one ``[x, y]`` pair (used for all dike breaches),
-        or a GeoDataFrame (or the path or data catalog name of one) with
-        points: one per dike breach, or one for all.
-        """
-        if obs is None:
-            return None
-
-        if isinstance(obs, (list, tuple)) and len(obs) == 2:
-            first, second = obs[0], obs[1]
-            if isinstance(first, (int, float)) and isinstance(second, (int, float)):
-                return [(float(first), float(second))] * n
-
-        if isinstance(obs, (str, Path)):
-            obs = self.data_catalog.get_geodataframe(obs, geom=self.model.region)
-
-        if isinstance(obs, gpd.GeoDataFrame):
-            if not obs.geometry.geom_type.isin(["Point"]).all():
-                raise ValueError(
-                    "obs_1/obs_2 GeoDataFrame must contain only Point geometries."
-                )
-            obs = obs.to_crs(self.model.crs)
-            coords = [(float(geom.x), float(geom.y)) for geom in obs.geometry]
-            if len(coords) == 1:
-                return coords * n
-            if len(coords) == n:
-                return coords
-            raise ValueError(
-                f"obs GeoDataFrame has {len(coords)} rows but there are {n} dike "
-                "breaches. Give either one row (for all) or one row per dike breach."
-            )
-
-        raise TypeError(
-            "obs_1/obs_2 must be None, [x, y], a GeoDataFrame, or a str/Path; "
-            f"got {type(obs)}."
-        )
-
-    def _t_breach_to_seconds(
-        self, t_breach: Union[float, int, str, datetime, pd.Timestamp]
-    ) -> float:
-        """Convert ``t_breach`` to seconds since ``tref``.
-
-        A number is taken as seconds since ``tref``. A datetime, or a string
-        that :class:`pandas.Timestamp` understands (e.g.
-        ``"2026-01-01 10:00:00"``), is taken as a date and time.
-        """
-        if isinstance(t_breach, (int, float, np.integer, np.floating)):
-            return float(t_breach)
-        if isinstance(t_breach, (str, datetime, np.datetime64)):
-            tref = self.model.config.get("tref")
-            if tref is None:
-                raise ValueError(
-                    "t_breach was given as a date and time but 'tref' is not set "
-                    "in the model config. Set tref first, or give t_breach in "
-                    "seconds."
-                )
-            return (pd.Timestamp(t_breach) - pd.Timestamp(tref)).total_seconds()
-        raise TypeError(
-            "t_breach must be a number (seconds since tref), a datetime or a "
-            f"date-time string, got {type(t_breach)}."
-        )
-
     @hydromt_step
     def create(
         self,
@@ -471,7 +407,10 @@ class SfincsDikeBreaches(ModelComponent):
             the polder); of a line with more than two points the first and last
             are used. Optional columns, which take precedence over the arguments
             below: "name" and any column of :attr:`data` (e.g. "z_crest",
-            "B0", "t_breach", "rules").
+            "B0", "t_breach", "rules"). A row without a value in a column gets
+            the argument. The columns "obs_1_x", "obs_1_y", "obs_2_x" and
+            "obs_2_y" are in the model CRS, also when the lines are in another
+            CRS: they are not reprojected.
         z_crest : float
             Crest elevation of the dike before it breaches (m, same datum as
             the bed level). Required, here or as a column.
@@ -497,8 +436,9 @@ class SfincsDikeBreaches(ModelComponent):
         obs_1 : [x, y], GeoDataFrame, str, or Path, optional
             Point(s) where the water level on the ``src_1`` side is taken,
             for the discharge and for the widening of the breach. One
-            ``[x, y]`` pair for all dike breaches, or a GeoDataFrame (or the
-            path or data catalog name of one) with one point per dike breach or
+            ``[x, y]`` pair in the model CRS for all dike breaches, or a
+            GeoDataFrame (or the path or data catalog name of one), which is
+            reprojected to the model CRS, with one point per dike breach or
             one point for all. By default the first point of the line
             (``src_1``).
         obs_2 : [x, y], GeoDataFrame, str, or Path, optional
@@ -565,17 +505,30 @@ class SfincsDikeBreaches(ModelComponent):
             # dike_core is checked in set(), before it is made an integer
             gdf[col] = values if col == "dike_core" else [float(v) for v in values]
 
-        # Observation points
+        # Observation points, in the model CRS: a row with x and y in the
+        # columns keeps them, the other rows get the argument
         for obs, coords in (
             ("obs_1", self._resolve_obs_points(obs_1, n)),
             ("obs_2", self._resolve_obs_points(obs_2, n)),
         ):
-            for k, axis in enumerate("xy"):
-                col = f"{obs}_{axis}"
-                if col in lines:
-                    gdf[col] = lines[col].astype(float).values
+            xcol, ycol = f"{obs}_x", f"{obs}_y"
+            xs = lines[xcol].tolist() if xcol in lines else [None] * n
+            ys = lines[ycol].tolist() if ycol in lines else [None] * n
+            points = []
+            for i, (x, y) in enumerate(zip(xs, ys)):
+                if _is_missing(x) != _is_missing(y):
+                    raise ValueError(
+                        f"dike_breaches.create: row {i + 1} of the locations has "
+                        f"only one of {xcol} and {ycol}."
+                    )
+                if not _is_missing(x):
+                    points.append((float(x), float(y)))
                 elif coords is not None:
-                    gdf[col] = [c[k] for c in coords]
+                    points.append(coords[i])
+                else:
+                    points.append((np.nan, np.nan))
+            gdf[xcol] = [point[0] for point in points]
+            gdf[ycol] = [point[1] for point in points]
 
         # Rules: a row that has a list of rules in the column (also an empty
         # one) keeps it, the other rows get the argument
@@ -596,6 +549,84 @@ class SfincsDikeBreaches(ModelComponent):
         self.set(gdf, merge=merge)
         self.model.config.set("dkbfile", self._filename)
 
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _initialize(self, skip_read: bool = False) -> None:
+        if self._data is None:
+            self._data = gpd.GeoDataFrame()
+            if self.root.is_reading_mode() and not skip_read:
+                self.read()
+
+    def _resolve_obs_points(
+        self,
+        obs: Optional[Union[list, gpd.GeoDataFrame, str, Path]],
+        n: int,
+    ) -> Optional[list]:
+        """Turn ``obs`` into a list of ``n`` ``(x, y)`` tuples, or ``None``.
+
+        ``obs`` is ``None``, one ``[x, y]`` pair in the model CRS (used for all
+        dike breaches), or a GeoDataFrame (or the path or data catalog name of one) with
+        points, in any CRS: one per dike breach, or one for all.
+        """
+        if obs is None:
+            return None
+
+        if isinstance(obs, (list, tuple)) and len(obs) == 2:
+            first, second = obs[0], obs[1]
+            if isinstance(first, (int, float)) and isinstance(second, (int, float)):
+                return [(float(first), float(second))] * n
+
+        if isinstance(obs, (str, Path)):
+            obs = self.data_catalog.get_geodataframe(obs, geom=self.model.region)
+
+        if isinstance(obs, gpd.GeoDataFrame):
+            if not obs.geometry.geom_type.isin(["Point"]).all():
+                raise ValueError(
+                    "obs_1/obs_2 GeoDataFrame must contain only Point geometries."
+                )
+            obs = obs.to_crs(self.model.crs)
+            coords = [(float(geom.x), float(geom.y)) for geom in obs.geometry]
+            if len(coords) == 1:
+                return coords * n
+            if len(coords) == n:
+                return coords
+            raise ValueError(
+                f"obs GeoDataFrame has {len(coords)} rows but there are {n} dike "
+                "breaches. Give either one row (for all) or one row per dike breach."
+            )
+
+        raise TypeError(
+            "obs_1/obs_2 must be None, [x, y], a GeoDataFrame, or a str/Path; "
+            f"got {type(obs)}."
+        )
+
+    def _t_breach_to_seconds(
+        self, t_breach: Union[float, int, str, datetime, pd.Timestamp]
+    ) -> float:
+        """Convert ``t_breach`` to seconds since ``tref``.
+
+        A number is taken as seconds since ``tref``. A datetime, or a string
+        that :class:`pandas.Timestamp` understands (e.g.
+        ``"2026-01-01 10:00:00"``), is taken as a date and time.
+        """
+        if isinstance(t_breach, (int, float, np.integer, np.floating)):
+            return float(t_breach)
+        if isinstance(t_breach, (str, datetime, np.datetime64)):
+            tref = self.model.config.get("tref")
+            if tref is None:
+                raise ValueError(
+                    "t_breach was given as a date and time but 'tref' is not set "
+                    "in the model config. Set tref first, or give t_breach in "
+                    "seconds."
+                )
+            return (pd.Timestamp(t_breach) - pd.Timestamp(tref)).total_seconds()
+        raise TypeError(
+            "t_breach must be a number (seconds since tref), a datetime or a "
+            f"date-time string, got {type(t_breach)}."
+        )
+
 
 def _name(row: pd.Series, i: int) -> str:
     """Name of a dike breach (SFINCS requires one), by default its number."""
@@ -605,8 +636,10 @@ def _name(row: pd.Series, i: int) -> str:
 
 
 def _is_missing(value) -> bool:
-    """True for None and NaN."""
-    return value is None or (isinstance(value, float) and np.isnan(value))
+    """True for None, NaN, pd.NA and pd.NaT."""
+    if value is None or value is pd.NA or value is pd.NaT:
+        return True
+    return isinstance(value, (float, np.floating)) and bool(np.isnan(value))
 
 
 def _clean_rules(rules, label) -> list[dict]:

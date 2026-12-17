@@ -4,6 +4,7 @@ import tomllib
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import pytest
 from shapely.geometry import LineString, Point
 
@@ -144,6 +145,9 @@ def test_create_options(model_config):
         (SRC_1, middle, SRC_2),
         (SRC_1_B, SRC_2_B),
         z_crest=[4.0, np.nan],
+        B0=[pd.NA, 12.0],
+        obs_2_x=[None, 319100.0],
+        obs_2_y=[None, 5045300.0],
         rules=[own, None],
         t_breach=[start.strftime("%Y-%m-%d %H:%M:%S"), None],
     )
@@ -159,15 +163,25 @@ def test_create_options(model_config):
     # of a line with more points, the first and last are used
     assert list(data.geometry.iloc[0].coords) == [SRC_1, SRC_2]
     assert data["z_crest"].tolist() == [4.0, 5.0]  # no value: the argument
+    assert data["B0"].tolist() == [10.0, 12.0]  # pd.NA is no value either
     assert data["rules"].tolist() == [own, RULES]
     assert data["t_breach"].tolist() == [(start - tref).total_seconds(), 60.0]
     np.testing.assert_allclose(data["obs_1_x"], [322000.0, 319100.0], atol=1e-3)
-    assert data["obs_2_x"].tolist() == [322000.0, 322000.0]
+    # a row without a point in the columns gets the argument
+    assert data["obs_2_x"].tolist() == [322000.0, 319100.0]
+    assert data["obs_2_y"].tolist() == [5045600.0, 5045300.0]
 
     # the dike breaches of the component passed back in stay as they are
     comp.create(data.copy(), rules=None, z_crest=9.0, merge=False)
     assert comp.data["z_crest"].tolist() == [4.0, 5.0]
     assert comp.data["rules"].tolist() == [own, RULES]
+
+    # observation points in columns are in the model CRS, also when the lines
+    # are not: they are not reprojected
+    line = _lines((SRC_1, SRC_2), obs_1_x=[322000.0], obs_1_y=[5045600.0])
+    comp.create(line.to_crs(4326), merge=False, **BREACH)
+    assert comp.data.at[0, "obs_1_x"] == 322000.0
+    assert comp.data.at[0, "obs_1_y"] == 5045600.0
 
 
 def test_create_checks_the_input(model_config):
@@ -191,11 +205,14 @@ def test_create_checks_the_input(model_config):
     for change, message in bad:
         with pytest.raises(ValueError, match=message):
             comp.create(line, **{**BREACH, **change})
+    with pytest.raises(ValueError, match="only one of obs_1_x and obs_1_y"):
+        comp.create(_lines((SRC_1, SRC_2), obs_1_x=[322000.0]), **BREACH)
     with pytest.raises(TypeError, match="t_breach"):
         comp.create(line, t_breach=[1], **BREACH)
     assert comp.nr_lines == 0
 
-    # set(): the required columns, and breaches outside of the model are dropped
+    # set(): the required columns, and breaches without both end points in the
+    # model are dropped
     with pytest.raises(ValueError, match="need the columns z_crest"):
         comp.set(line)
     two = {k: [v, v] for k, v in BREACH.items()}
@@ -203,12 +220,11 @@ def test_create_checks_the_input(model_config):
     outside = ((0.0, 0.0), (10.0, 10.0))
     with pytest.raises(ValueError, match="None of the dike breaches"):
         comp.set(_lines(outside, outside, **two))
-    # a breach line that leaves the model is kept
+    # SFINCS skips a breach with an end point outside of the model
     crossing = (SRC_1, (0.0, 0.0))
-    comp.set(_lines(crossing, **one))
-    assert comp.nr_lines == 1
-    comp.clear()
-    gdf = _lines((SRC_1, SRC_2), outside, name=["in", "out"], **two)
+    with pytest.raises(ValueError, match="None of the dike breaches"):
+        comp.set(_lines(crossing, **one))
+    gdf = _lines((SRC_1, SRC_2), crossing, name=["in", "out"], **two)
     gdf.index = [7, 8]
     comp.set(gdf)
     assert comp.list_names == ["in"]
