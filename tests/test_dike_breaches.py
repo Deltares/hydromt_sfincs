@@ -128,6 +128,9 @@ B0        = 10.0
     (tmp_path / "bad.dkb").write_text("1.0 2.0 3.0 4.0 5\n")
     with pytest.raises(ValueError, match="not valid TOML"):
         comp.read(tmp_path / "bad.dkb")
+    (tmp_path / "bad.dkb").write_text('[src_structure]\ntype = "dike_breach"\n')
+    with pytest.raises(ValueError, match="array of tables"):
+        comp.read(tmp_path / "bad.dkb")
 
 
 def test_create_options(model_config):
@@ -220,6 +223,8 @@ def test_create_checks_the_input(model_config):
     outside = ((0.0, 0.0), (10.0, 10.0))
     with pytest.raises(ValueError, match="None of the dike breaches"):
         comp.set(_lines(outside, outside, **two))
+    with pytest.raises(ValueError, match="only one of obs_2_x and obs_2_y"):
+        comp.set(_lines((SRC_1, SRC_2), obs_2_y=[5045600.0], **one))
     # SFINCS skips a breach with an end point outside of the model
     crossing = (SRC_1, (0.0, 0.0))
     with pytest.raises(ValueError, match="None of the dike breaches"):

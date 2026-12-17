@@ -137,6 +137,13 @@ class SfincsDikeBreaches(ModelComponent):
             ) from e
 
         structs = doc.get("src_structure", []) or []
+        if not isinstance(structs, list) or not all(
+            isinstance(e, Mapping) for e in structs
+        ):
+            raise ValueError(
+                f"'src_structure' in {abs_file_path} must be an array of tables "
+                "([[src_structure]])."
+            )
         entries = [
             e for e in structs if str(e.get("type", "")).lower() == "dike_breach"
         ]
@@ -330,7 +337,12 @@ class SfincsDikeBreaches(ModelComponent):
         gdf["rules"] = [
             _clean_rules(r, gdf["name"].iloc[i] or i + 1) for i, r in enumerate(stored)
         ]
+        # the observation points as numbers, NaN where they are not set
+        for col in ("obs_1_x", "obs_1_y", "obs_2_x", "obs_2_y"):
+            gdf[col] = [np.nan if _is_missing(v) else v for v in gdf[col]]
         _validate(gdf)
+        for col in ("obs_1_x", "obs_1_y", "obs_2_x", "obs_2_y"):
+            gdf[col] = gdf[col].astype(float)
         gdf["dike_core"] = [int(v) for v in gdf["dike_core"]]
         # the columns of the component first, in a fixed order
         columns = ["name", *_REQUIRED, *_DEFAULTS, "rules"]
@@ -687,6 +699,18 @@ def _validate(gdf: gpd.GeoDataFrame) -> None:
                 values[col] = np.nan
             if not np.isfinite(values[col]):
                 raise ValueError(f"{label}: {col} must be a number, got {row[col]!r}.")
+        # An observation point is x and y, or neither
+        for obs in ("obs_1", "obs_2"):
+            xy = []
+            for col in (f"{obs}_x", f"{obs}_y"):
+                try:
+                    xy.append(float(row[col]))
+                except (TypeError, ValueError):
+                    raise ValueError(
+                        f"{label}: {col} must be a number, got {row[col]!r}."
+                    ) from None
+            if np.isnan(xy[0]) != np.isnan(xy[1]):
+                raise ValueError(f"{label}: only one of {obs}_x and {obs}_y is given.")
         if values["z_min"] > values["z_crest"]:
             raise ValueError(
                 f"{label}: z_min ({values['z_min']}) must not be higher than z_crest "
