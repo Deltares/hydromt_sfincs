@@ -108,7 +108,15 @@ Geometries create methods
    * - :py:meth:`weirs.create <hydromt_sfincs.components.geometries.SfincsWeirs.create>`
      - This component adds line element structures to the model (weirfile).
    * - :py:meth:`drainage_structures.create <hydromt_sfincs.components.geometries.SfincsDrainageStructures.create>`
-     - This component adds drainage structures (pump, culvert, one-way-valve) to the model (drnfile).
+     - This component adds drainage structures of any type (pump, simple or detailed culvert, gate), with optional control rules, to the model (drnfile).
+   * - :py:meth:`drainage_structures.create_pump <hydromt_sfincs.components.geometries.SfincsDrainageStructures.create_pump>`
+     - This component adds pumps with a given discharge to the model (drnfile).
+   * - :py:meth:`drainage_structures.create_culvert_simple <hydromt_sfincs.components.geometries.SfincsDrainageStructures.create_culvert_simple>`
+     - This component adds simple culverts (flow coefficient and flow direction; one direction for a check valve) to the model (drnfile).
+   * - :py:meth:`drainage_structures.create_culvert <hydromt_sfincs.components.geometries.SfincsDrainageStructures.create_culvert>`
+     - This component adds detailed culverts (rectangular or circular, with invert levels, length and roughness) to the model (drnfile).
+   * - :py:meth:`drainage_structures.create_gate <hydromt_sfincs.components.geometries.SfincsDrainageStructures.create_gate>`
+     - This component adds gates (width, sill elevation, opening and closing duration, control rules) to the model (drnfile).
 
 Forcing create methods
 ----------------------

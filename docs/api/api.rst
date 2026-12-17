@@ -282,6 +282,10 @@ Geometries
    components.geometries.SfincsDrainageStructures.read
    components.geometries.SfincsDrainageStructures.write
    components.geometries.SfincsDrainageStructures.create
+   components.geometries.SfincsDrainageStructures.create_pump
+   components.geometries.SfincsDrainageStructures.create_culvert_simple
+   components.geometries.SfincsDrainageStructures.create_culvert
+   components.geometries.SfincsDrainageStructures.create_gate
 
 Forcing
 --------

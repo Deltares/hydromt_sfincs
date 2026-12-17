@@ -100,6 +100,9 @@ def test_model_build(tmpdir, case):
         "wavemaker_wvmfile",
         # a new model writes the latest sfincs_version; the reference model has none
         "sfincs_version",
+        # a new model writes the TOML drainage structures file; the reference
+        # model has the legacy file
+        "drnfile",
     }
     diff = {
         k: (d0.get(k), d1.get(k))
@@ -136,10 +139,19 @@ def test_model_build(tmpdir, case):
     for name in geom_components:
         if mod0.components[name].data.empty:
             continue
+        gdf0, gdf1 = mod0.components[name].data, mod1.components[name].data
+        if name == "drainage_structures":
+            # the TOML file of a new model names every structure and has the
+            # coordinates in full; the legacy file of the reference model has no
+            # names and coordinates rounded to 0.1 m
+            skip = ["name", "obs_1_x", "obs_1_y", "obs_2_x", "obs_2_y"]
+            gdf0, gdf1 = gdf0.drop(columns=skip), gdf1.drop(columns=skip)
+            gdf0 = gdf0.set_geometry(gdf0.geometry.set_precision(0.1))
+            gdf1 = gdf1.set_geometry(gdf1.geometry.set_precision(0.1))
         try:
             assert_geodataframe_equal(
-                mod0.components[name].data,
-                mod1.components[name].data,
+                gdf0,
+                gdf1,
                 check_less_precise=True,  # allow for rounding errors in geoms
                 check_like=True,  # order may be different
                 check_geom_type=True,  # geometry types should be the same
