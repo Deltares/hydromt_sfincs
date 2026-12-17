@@ -17,7 +17,7 @@ from hydromt.readers import read_workflow_yaml
 
 # from hydromt.log import setuplog
 
-from hydromt_sfincs import plots, readers
+from hydromt_sfincs import plots, readers, workflows
 from hydromt_sfincs.sfincs import SfincsModel
 
 from .conftest import TESTDATADIR, TESTMODELDIR
@@ -514,7 +514,16 @@ def test_subgrid_io(model_config, tmp_dir):
     assert "uv_pwet" not in mod1.subgrid.data
 
 
-def test_subgrid_rivers(model):
+@pytest.mark.parametrize("interp_method", [None, "rio_idw"])
+def test_subgrid_rivers(model, monkeypatch, interp_method):
+    merge = workflows.merge_multi_dataarrays
+    merge_methods = []
+
+    def record_merge(*args, **kwargs):
+        merge_methods.append(kwargs["interp_method"])
+        return merge(*args, **kwargs)
+
+    monkeypatch.setattr(workflows, "merge_multi_dataarrays", record_merge)
     gdf_riv = model.data_catalog.get_geodataframe(
         "hydro_rivers_lin", geom=model.region, buffer=1e3
     )
@@ -552,14 +561,24 @@ def test_subgrid_rivers(model):
         nr_subgrid_pixels=6,
         nr_levels=8,
         nrmax=250,  # multiple tiles
+        **(
+            {"interp_method": interp_method, "buffer_cells": 1}
+            if interp_method is not None
+            else {}
+        ),
     )
 
     assert isfile(model.root.path / "subgrid" / "dep_subgrid.tif")
     assert isfile(model.root.path / "subgrid" / "manning_subgrid.tif")
 
-    assert np.isclose(
-        np.sum(sbg_org["z_zmin"] - model.subgrid.data["z_zmin"]), 124.13107
-    )
+    assert merge_methods[::2] == [interp_method or "linear"] * (len(merge_methods) // 2)
+    assert merge_methods[1::2] == ["linear"] * (len(merge_methods) // 2)
+    if interp_method is None:
+        assert np.isclose(
+            np.sum(sbg_org["z_zmin"] - model.subgrid.data["z_zmin"]), 124.13107
+        )
+    active = model.grid.data["mask"].values > 0
+    assert np.isfinite(model.subgrid.data["z_zmin"].values[active]).all()
 
 
 def test_structs(model_config, tmp_dir):

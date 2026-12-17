@@ -47,7 +47,7 @@ def merge_multi_dataarrays(
             Dataset with spatially varying offset or float with uniform offset
         * zmin, zmax : float, optional
             Range of valid elevations for da2 -  only valid cells are not merged.
-            Note: applied after offset!
+            Note: applied before offset, i.e. in the dataset's own vertical datum!
         * gdf_valid: gpd.GeoDataFrame, optional
             Geometry of the valid region for da2
     da_like : xr.Dataarray, optional
@@ -223,7 +223,7 @@ def merge_dataarrays(
         Dataset with spatially varying offset or float with uniform offset
     min_valid, max_valid : float, optional
         Range of valid values for da2 -  only valid cells are not merged.
-        Note: applied after offset!
+        Note: applied before offset, i.e. in the dataset's own vertical datum!
     gdf_valid: gpd.GeoDataFrame, optional
         Geometry of the valid region for da2
     buffer_cells: int, optional
@@ -333,7 +333,7 @@ def merge_multi_dataarrays_on_mesh(
             Dataset with spatially varying offset or float with uniform offset
         * zmin, zmax : float, optional
             Range of valid elevations for da2 -  only valid cells are not merged.
-            Note: applied after offset!
+            Note: applied before offset, i.e. in the dataset's own vertical datum!
         * gdf_valid: gpd.GeoDataFrame, optional
             Geometry of the valid region for da2
     mesh2d: xu.Ugrid2d
@@ -460,6 +460,14 @@ def _add_offset_mask_invalid(
     gdf_valid=None,
     reproj_method: str = "bilinear",
 ):
+    # mask invalid values before merging; zmin/zmax are compared against the
+    # dataset's own vertical datum, i.e. before the offset is applied
+    if min_valid is not None:
+        da = da.where(da >= min_valid, np.nan)
+    if max_valid is not None:
+        da = da.where(da <= max_valid, np.nan)
+    if gdf_valid is not None:
+        da = da.where(da.raster.geometry_mask(gdf_valid), np.nan)
     ## add offset
     if offset is not None:
         if isinstance(offset, xr.DataArray):
@@ -469,11 +477,4 @@ def _add_offset_mask_invalid(
                 .fillna(0)
             )
         da = da.where(np.isnan(da), da + offset)
-    # mask invalid values before merging
-    if min_valid is not None:
-        da = da.where(da >= min_valid, np.nan)
-    if max_valid is not None:
-        da = da.where(da <= max_valid, np.nan)
-    if gdf_valid is not None:
-        da = da.where(da.raster.geometry_mask(gdf_valid), np.nan)
     return da
