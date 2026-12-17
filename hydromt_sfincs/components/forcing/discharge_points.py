@@ -445,14 +445,14 @@ class SfincsDischargePoints(SfincsBoundaryBase):
                 geodataset,
                 geom=region,
                 variables=["discharge"],
-                time_range=(tstart, tstop),
+                time_range={"start": tstart, "end": tstop, "inclusive": True},
             )
             df_ts = da.transpose(..., da.vector.index_dim).to_pandas()
             gdf_locs = da.vector.to_gdf()
         elif timeseries is not None:
             df_ts = self.data_catalog.get_dataframe(
                 timeseries,
-                time_range=(tstart, tstop),
+                time_range={"start": tstart, "end": tstop, "inclusive": True},
                 source_kwargs={
                     "driver": {
                         "name": "pandas",
@@ -545,6 +545,7 @@ class SfincsDischargePoints(SfincsBoundaryBase):
         --------
         setup_river_inflow
         """
+        tstart, tstop = self.model.get_model_time()
         if locations is not None:
             gdf = self.data_catalog.get_geodataframe(
                 locations, geom=self.model.region, assert_gtype="Point"
@@ -561,7 +562,7 @@ class SfincsDischargePoints(SfincsBoundaryBase):
             discharge,
             bbox=self.model.bbox,
             buffer=2,
-            time_range=self.model.get_model_time(),  # model time
+            time_range={"start": tstart, "end": tstop, "inclusive": True},  # model time
             variables=["discharge"],
             single_var_as_array=False,
         )

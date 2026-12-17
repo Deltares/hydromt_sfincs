@@ -8,8 +8,8 @@ Distinction is made between new methods (Added), changes to existing methods (Ch
 The format is based on `Keep a Changelog`_, and this project adheres to
 `Semantic Versioning`_.
 
-Unreleased
-==========
+v2.0.1 (Unreleased)
+===================
 
 Added
 -----
@@ -23,9 +23,12 @@ Changed
 
 Fixed
 -----
-- ``create_index_cog`` now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs.
-- ``SfincsQuadtreeInitialConditions.create`` failed with its default ``reproj_method='average'``, which xugrid does not accept; the default is now ``'mean'``.
-- ``merge_multi_dataarrays`` now correctly applies ``zmin`` and ``zmax`` before adding the ``offset``, fixing incorrect results when both are used.
+- Use underscores in default point names ("Point_001") since kernel crashes on spaces. (#439)
+- Preserve (relative) paths set for the mskfile variable. (#446)
+- ``SfincsQuadtreeInitialConditions.create`` failed with its default ``reproj_method='average'``, which xugrid does not accept; the default is now ``'mean'``. (#451)
+- Fixed temporal clip of spatially varying meteo data to retain data needed to cover the full simulation period. (#452)
+- ``create_index_cog`` now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs. (#465)
+- ``merge_multi_dataarrays`` now applies ``zmin`` and ``zmax`` before adding the ``offset``, fixing incorrect results when both are used. (#470)
 
 Deprecated
 ----------

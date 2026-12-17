@@ -314,6 +314,9 @@ class SfincsPrecipitation(SfincsMeteo):
         using a NetCDF file. In that case, data is reprojected to the model CRS (and to
         ``dst_res`` if provided).
 
+        Time selection retains the nearest available samples at or outside the
+        model start and end times.
+
         One of the following model layers will be added:
 
         * **netamprfile**: for distributed precipitation rate [mm/hr].
@@ -352,12 +355,13 @@ class SfincsPrecipitation(SfincsMeteo):
             aggregation is used, if False (default) the data is not aggregated and
             spatially distributed precipitation is returned.
         """
-        # get data for model domain and config time range
+        # Retain samples bracketing the model period.
+        tstart, tstop = self.model.get_model_time()
         precip = self.data_catalog.get_rasterdataset(
             precip,
             bbox=self.model.bbox,
             buffer=2,
-            time_range=self.model.get_model_time(),
+            time_range={"start": tstart, "end": tstop, "inclusive": True},
             variables=["precip"],
         )
 
@@ -414,7 +418,7 @@ class SfincsPrecipitation(SfincsMeteo):
             meth = kwargs0["method"]
             logger.debug(f"Resample precip using {meth}.")
             precip_out = precip.raster.reproject(
-                dst_crs=self.model.crs, dst_res=dst_res, **kwargs
+                dst_crs=self.model.crs, dst_res=dst_res, **kwargs0
             ).fillna(0)
 
             precip_out = precip_out.rename("precip_2d")
@@ -450,6 +454,8 @@ class SfincsPrecipitation(SfincsMeteo):
             and location IDs in the first row,
             see :py:meth:`hydromt.open_timeseries_from_table`, for details.
             Note: tabulated timeseries files cannot yet be set through the data_catalog yml file.
+            The nearest available samples at or outside the model start and
+            end times are retained.
         magnitude: float
             Precipitation magnitude [mm/hr] to use if no timeseries is provided.
         """
@@ -457,7 +463,7 @@ class SfincsPrecipitation(SfincsMeteo):
         if timeseries is not None:
             df_ts = self.data_catalog.get_dataframe(
                 timeseries,
-                time_range=(tstart, tstop),
+                time_range={"start": tstart, "end": tstop, "inclusive": True},
                 source_kwargs={
                     "driver": {
                         "name": "pandas",
@@ -539,11 +545,12 @@ class SfincsPressure(SfincsMeteo):
             Standard atmospheric pressure (101325 Pa) is used if no value is given.
         """
         # get data for model domain and config time range
+        tstart, tstop = self.model.get_model_time()
         press = self.data_catalog.get_rasterdataset(
             press,
             bbox=self.model.bbox,
             buffer=2,
-            time_range=self.model.get_model_time(),
+            time_range={"start": tstart, "end": tstop, "inclusive": True},
             variables=["press_msl"],
         )
 
@@ -579,7 +586,7 @@ class SfincsPressure(SfincsMeteo):
         meth = kwargs0["method"]
         logger.debug(f"Resample pressure using {meth}.")
         press_out = press.raster.reproject(
-            dst_crs=self.model.crs, dst_res=dst_res, **kwargs
+            dst_crs=self.model.crs, dst_res=dst_res, **kwargs0
         ).fillna(fill_value)
 
         press_out = press_out.rename("press_2d")
@@ -638,11 +645,12 @@ class SfincsWind(SfincsMeteo):
             output resolution (m), by default None and computed from source data.
         """
         # get data for model domain and config time range
+        tstart, tstop = self.model.get_model_time()
         wind = self.data_catalog.get_rasterdataset(
             wind,
             bbox=self.model.bbox,
             buffer=2,
-            time_range=self.model.get_model_time(),
+            time_range={"start": tstart, "end": tstop, "inclusive": True},
             variables=["wind10_u", "wind10_v"],
         )
 
@@ -679,7 +687,7 @@ class SfincsWind(SfincsMeteo):
         logger.debug(f"Resample wind using {meth}.")
 
         wind_out = wind.raster.reproject(
-            dst_crs=self.model.crs, dst_res=dst_res, **kwargs
+            dst_crs=self.model.crs, dst_res=dst_res, **kwargs0
         ).fillna(0)
 
         # rename dimensions to match SFINCS conventions (always x and y)
@@ -722,7 +730,7 @@ class SfincsWind(SfincsMeteo):
         if timeseries is not None:
             df_ts = self.data_catalog.get_dataframe(
                 timeseries,
-                time_range=(tstart, tstop),
+                time_range={"start": tstart, "end": tstop, "inclusive": True},
                 source_kwargs={
                     "driver": {
                         "name": "pandas",
