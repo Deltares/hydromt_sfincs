@@ -53,3 +53,27 @@ def test_merge_multi_dataarrays_respects_reproj_method(caplog):
     np.testing.assert_allclose(
         default.values, expected["average"].values, equal_nan=True
     )
+
+
+def test_merge_multi_dataarrays_applies_zmin_zmax_before_offset():
+    crs = "EPSG:32633"
+    da_like = full_from_transform(
+        Affine(10, 0, 0, 0, -10, 20), (2, 2), nodata=np.nan, crs=crs
+    )
+    source = da_like.copy(data=np.array([[-3.0, -1.0], [1.0, 3.0]]))
+    empty = xr.full_like(da_like, np.nan)
+    empty.raster.set_nodata(np.nan)
+
+    # zmin/zmax are compared in the source datum, the offset is added afterwards;
+    # with the old order (offset first) zmax=0 would also keep the 1.0 cell
+    cases = [
+        ({"zmax": 0.0, "offset": -2.0}, [[-5.0, -3.0], [np.nan, np.nan]]),
+        ({"zmin": 0.0, "offset": -2.0}, [[np.nan, np.nan], [-1.0, 1.0]]),
+    ]
+    for kwargs, expected in cases:
+        first = merge_multi_dataarrays([{"da": source, **kwargs}], da_like=da_like)
+        second = merge_multi_dataarrays(
+            [{"da": empty}, {"da": source, **kwargs}], da_like=da_like
+        )
+        np.testing.assert_allclose(first.values, expected, equal_nan=True)
+        np.testing.assert_allclose(second.values, expected, equal_nan=True)
