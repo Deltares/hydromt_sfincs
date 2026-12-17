@@ -1,15 +1,14 @@
 """Tests for the SfincsDrainageStructures component's TOML (``sfincs.toml.drn``) path.
 
-Covers the ``obs_1``/``obs_2`` and gate ``flow_coef`` fields, which
-``read_toml``/``write_toml`` used to silently drop (obs was never modelled at
-all; flow_coef was only handled for culvert types, not gates).
+Covers the ``obs_1``/``obs_2`` and gate ``flow_coef`` fields, the choice of
+the file format in ``write()``, the legacy file and input of the former
+version, and the create methods per structure type.
 """
 
 import tomllib
 
 import tomli_w
 import pytest
-
 
 # Two line locations already known to fall inside the sfincs_test model
 # region (they are the src/dst points of the pump and culvert_simple
@@ -89,14 +88,14 @@ def test_drainage_structures_gate_full_roundtrip(model_config, tmp_path):
     _write_toml(toml_path, [entry])
 
     model_config.root.set(tmp_path, mode="r+")
-    model_config.drainage_structures.read_toml(toml_path)
+    model_config.drainage_structures.read(toml_path)
     gdf0 = model_config.drainage_structures.data
 
     out_path = tmp_path / "roundtrip.toml.drn"
-    model_config.drainage_structures.write_toml(out_path)
+    model_config.drainage_structures.write(out_path)
 
     model_config.drainage_structures.clear()
-    model_config.drainage_structures.read_toml(out_path)
+    model_config.drainage_structures.read(out_path)
     gdf1 = model_config.drainage_structures.data
 
     for gdf in (gdf0, gdf1):
@@ -128,7 +127,7 @@ def test_drainage_structures_obs_defaults_to_src(model_config, tmp_path):
     _write_toml(toml_path, [entry])
 
     model_config.root.set(tmp_path, mode="r+")
-    model_config.drainage_structures.read_toml(toml_path)
+    model_config.drainage_structures.read(toml_path)
     row = model_config.drainage_structures.data.iloc[0]
 
     assert row["obs_1_x"] == pytest.approx(SRC_1_B[0])
@@ -151,10 +150,10 @@ def test_drainage_structures_obs_equal_to_src_omitted_on_write(model_config, tmp
     _write_toml(toml_path, [entry])
 
     model_config.root.set(tmp_path, mode="r+")
-    model_config.drainage_structures.read_toml(toml_path)
+    model_config.drainage_structures.read(toml_path)
 
     out_path = tmp_path / "roundtrip.toml.drn"
-    model_config.drainage_structures.write_toml(out_path)
+    model_config.drainage_structures.write(out_path)
 
     with open(out_path, "rb") as f:
         doc = tomllib.load(f)
@@ -163,7 +162,7 @@ def test_drainage_structures_obs_equal_to_src_omitted_on_write(model_config, tmp
     assert "obs_2" not in written
 
     model_config.drainage_structures.clear()
-    model_config.drainage_structures.read_toml(out_path)
+    model_config.drainage_structures.read(out_path)
     row = model_config.drainage_structures.data.iloc[0]
 
     assert row["obs_1_x"] == pytest.approx(SRC_1_B[0])
@@ -187,12 +186,12 @@ def test_drainage_structures_obs_independent_of_src(model_config, tmp_path):
     _write_toml(toml_path, [entry])
 
     model_config.root.set(tmp_path, mode="r+")
-    model_config.drainage_structures.read_toml(toml_path)
+    model_config.drainage_structures.read(toml_path)
 
     out_path = tmp_path / "roundtrip.toml.drn"
-    model_config.drainage_structures.write_toml(out_path)
+    model_config.drainage_structures.write(out_path)
     model_config.drainage_structures.clear()
-    model_config.drainage_structures.read_toml(out_path)
+    model_config.drainage_structures.read(out_path)
 
     row = model_config.drainage_structures.data.iloc[0]
     src_2_after = list(row.geometry.coords)[-1]
@@ -217,14 +216,14 @@ def test_drainage_structures_gate_flow_coef(model_config, tmp_path):
     _write_toml(toml_path, [entry])
 
     model_config.root.set(tmp_path, mode="r+")
-    model_config.drainage_structures.read_toml(toml_path)
+    model_config.drainage_structures.read(toml_path)
     row = model_config.drainage_structures.data.iloc[0]
     assert row["flow_coef"] == pytest.approx(0.9)
 
     out_path = tmp_path / "roundtrip.toml.drn"
-    model_config.drainage_structures.write_toml(out_path)
+    model_config.drainage_structures.write(out_path)
     model_config.drainage_structures.clear()
-    model_config.drainage_structures.read_toml(out_path)
+    model_config.drainage_structures.read(out_path)
     row2 = model_config.drainage_structures.data.iloc[0]
     assert row2["flow_coef"] == pytest.approx(0.9)
 
@@ -241,34 +240,140 @@ def test_drainage_structures_gate_flow_coef_defaults_to_one(model_config, tmp_pa
     _write_toml(toml_path, [entry_no_fc])
 
     model_config.root.set(tmp_path, mode="r+")
-    model_config.drainage_structures.read_toml(toml_path)
+    model_config.drainage_structures.read(toml_path)
     row = model_config.drainage_structures.data.iloc[0]
     assert row["flow_coef"] == pytest.approx(1.0)
 
 
-def test_drainage_structures_culvert_flow_coef_default_unchanged(
+def test_drainage_structures_culvert_defaults_are_those_of_sfincs(
     model_config, tmp_path
 ):
-    """A culvert with no ``flow_coef`` still defaults to 0.6.
-
-    Regression guard: the gate default of 1.0 must not leak into the
-    culvert_simple/culvert types, which keep the pre-existing 0.6 default.
-    """
-    entry = {
-        "type": "culvert_simple",
-        "name": "CULV01",
-        "src_1": list(SRC_1_B),
-        "src_2": list(SRC_2_B),
-        "direction": "both",
-    }
+    """Keys that are not in the file get the SFINCS default of the type."""
+    entries = [
+        {
+            "type": "culvert",
+            "name": "CULV01",
+            "src_1": list(SRC_1_B),
+            "src_2": list(SRC_2_B),
+            "width": 1.2,
+            "height": 1.0,
+            "invert_1": 0.2,
+            "invert_2": 0.1,
+        },
+        {
+            "type": "gate",
+            "name": "GATE01",
+            "src_1": list(SRC_1),
+            "src_2": list(SRC_2),
+            "width": 5.0,
+            "sill_elevation": -1.0,
+        },
+    ]
     toml_path = tmp_path / "sfincs.toml.drn"
-    _write_toml(toml_path, [entry])
+    _write_toml(toml_path, entries)
 
     model_config.root.set(tmp_path, mode="r+")
-    model_config.drainage_structures.read_toml(toml_path)
-    row = model_config.drainage_structures.data.iloc[0]
-    assert int(row["type"]) == 2
-    assert row["flow_coef"] == pytest.approx(0.6)
+    model_config.drainage_structures.read(toml_path)
+    culvert, gate = (row for _, row in model_config.drainage_structures.data.iterrows())
+    assert int(culvert["type"]) == 5
+    assert culvert["flow_coef"] == pytest.approx(0.6)
+    assert culvert["mannings_n"] == pytest.approx(0.013)
+    assert culvert["length"] == 0.0 and culvert["shape"] == "rectangular"
+    assert culvert["opening_duration"] == 0.0
+    assert gate["flow_coef"] == pytest.approx(1.0)
+    assert gate["mannings_n"] == pytest.approx(0.024)
+    assert gate["opening_duration"] == 600.0 and gate["closing_duration"] == 600.0
+
+
+def test_drainage_structures_circular_culvert_and_pump_rules_roundtrip(
+    model_config, tmp_path
+):
+    """A circular culvert keeps its shape, diameter, length and roughness, and
+    a pump keeps its rules, on read -> write -> read."""
+    rules = [
+        {"operation": "open", "when": "z1>0.5"},
+        {"operation": "close", "when": "z1<0.2"},
+    ]
+    entries = [
+        {
+            "type": "culvert",
+            "name": "road_pipe",
+            "shape": "circular",
+            "src_1": list(SRC_1_B),
+            "src_2": list(SRC_2_B),
+            "diameter": 0.8,
+            "invert_1": 0.10,
+            "invert_2": 0.05,
+            "length": 15.0,
+            "mannings_n": 0.015,
+        },
+        {
+            "type": "pump",
+            "name": "south_pump",
+            "src_1": list(SRC_1),
+            "src_2": list(SRC_2),
+            "q": 2.5,
+            "rule": rules,
+        },
+    ]
+    toml_path = tmp_path / "sfincs.toml.drn"
+    _write_toml(toml_path, entries)
+
+    comp = model_config.drainage_structures
+    model_config.root.set(tmp_path, mode="r+")
+    comp.read(toml_path)
+    out_path = tmp_path / "roundtrip.toml.drn"
+    comp.write(out_path)
+
+    with open(out_path, "rb") as f:
+        culvert, pump = tomllib.load(f)["src_structure"]
+    assert culvert["shape"] == "circular" and culvert["diameter"] == 0.8
+    assert culvert["length"] == 15.0 and culvert["mannings_n"] == 0.015
+    assert "width" not in culvert and "height" not in culvert
+    assert pump["q"] == 2.5 and pump["rule"] == rules
+    assert "opening_duration" not in pump
+
+    comp.clear()
+    comp.read(out_path)
+    assert comp.data.at[0, "shape"] == "circular"
+    assert comp.data.at[0, "diameter"] == 0.8
+    assert comp.data.at[1, "rules"] == rules
+
+
+def test_read_legacy_gates(model_config, tmp_path):
+    """The gates of the legacy file, as SFINCS converts them: type 4 is open in a
+    water level window, type 5 is closed in a time window. Both get an open
+    and a close rule; a type 5 is not a detailed culvert."""
+    x1, y1, x2, y2 = *SRC_1, *SRC_2
+    legacy = tmp_path / "sfincs.drn"
+    legacy.write_text(
+        f"{x1} {y1} {x2} {y2} 4 12.0 -1.0 0.03 0.5 2.0 300.0\n"
+        f"{x1} {y1} {x2} {y2} 5 8.0 -2.0 0.02 3600.0 7200.0 120.0\n"
+    )
+    comp = model_config.drainage_structures
+    model_config.root.set(tmp_path, mode="r+")
+    comp.read(legacy)
+
+    level, timed = (row for _, row in comp.data.iterrows())
+    assert int(level["type"]) == 4 and int(timed["type"]) == 4
+    assert level["width"] == 12.0 and level["sill_elevation"] == -1.0
+    assert level["opening_duration"] == 300.0 and level["closing_duration"] == 300.0
+    assert level["rules"] == [
+        {"operation": "open", "when": "z1>0.5 & z1<2.0"},
+        {"operation": "close", "when": "z1<0.5 | z1>2.0"},
+    ]
+    assert timed["width"] == 8.0 and timed["mannings_n"] == 0.02
+    assert timed["rules"] == [
+        {"operation": "open", "when": "t<3600.0 | t>=7200.0"},
+        {"operation": "close", "when": "t>=3600.0 & t<7200.0"},
+    ]
+
+    # gates need the TOML file: the model switches to it, under a new name
+    comp.write()
+    assert model_config.config.get("drnfile") == "sfincs.toml.drn"
+    with open(tmp_path / "sfincs.toml.drn", "rb") as f:
+        doc = tomllib.load(f)
+    assert [s["type"] for s in doc["src_structure"]] == ["gate", "gate"]
 
 
 # ---------------------------------------------------------------------------
@@ -302,9 +407,10 @@ def test_write_legacy_file_when_it_loses_nothing(model_config, tmp_path):
     assert lines[1].split()[4:6] == ["2", "40.495"]
 
 
-def test_write_toml_file_when_needed_and_back(model_config, tmp_path):
-    """A gate needs the TOML file; drnfile then points at it. Without the gate the
-    legacy file is used again."""
+def test_write_toml_file_when_needed(model_config, tmp_path):
+    """A gate needs the TOML file: a model with a legacy file switches to it and
+    drnfile then points at it. Only that file is written, and the model stays on
+    TOML afterwards."""
     comp = model_config.drainage_structures
     comp.read()
     model_config.root.set(tmp_path, mode="w+")
@@ -327,18 +433,32 @@ def test_write_toml_file_when_needed_and_back(model_config, tmp_path):
     ]
     assert doc["src_structure"][2]["width"] == 5.0
     assert doc["src_structure"][2]["rule"] == [{"operation": "close", "when": "z1>1.5"}]
-    assert (tmp_path / "sfincs.drn").exists()  # for reference, not complete
+    assert not (tmp_path / "sfincs.drn").exists()  # no incomplete legacy file
 
-    # writing again keeps the two file names apart
-    comp.write()
-    assert model_config.config.get("drnfile") == "sfincs.toml.drn"
-    assert (tmp_path / "sfincs.drn").read_text().count("\n") >= 3
-
-    # without the gate the legacy file is enough again
+    # without the gate the legacy file could hold the structures again, but a
+    # model that is on TOML stays on TOML
     comp.delete(2)
     assert comp.needs_toml() is False
     comp.write()
-    assert model_config.config.get("drnfile") == "sfincs.drn"
+    assert model_config.config.get("drnfile") == "sfincs.toml.drn"
+    assert not (tmp_path / "sfincs.drn").exists()
+
+
+def test_new_model_writes_toml(model_config, tmp_path):
+    """Structures of a new model (not read from a legacy file) go to the TOML
+    file, also when the legacy file could hold them."""
+    model_config.config.set("drnfile", None)
+    comp = model_config.drainage_structures
+    comp._initialize(skip_read=True)
+    comp.create_pump(_lines((SRC_1, SRC_2)), discharge=2.5)
+    assert comp.needs_toml() is False
+    assert model_config.config.get("drnfile") == "sfincs.toml.drn"
+
+    model_config.root.set(tmp_path, mode="w+")
+    comp.write()
+    with open(tmp_path / "sfincs.toml.drn", "rb") as f:
+        (pump,) = tomllib.load(f)["src_structure"]
+    assert pump["type"] == "pump" and pump["q"] == 2.5 and pump["name"] == "drn_001"
 
 
 @pytest.mark.parametrize(
@@ -392,7 +512,10 @@ def test_create_accepts_deprecated_argument_names(model_config):
     row = comp.data.iloc[0]
     assert row["mannings_n"] == 0.03
     assert row["opening_duration"] == 600.0 and row["closing_duration"] == 600.0
-    assert row["rules"] == [{"operation": "open", "when": "z1>0.5 & z1<2.0"}]
+    assert row["rules"] == [
+        {"operation": "open", "when": "z1>0.5 & z1<2.0"},
+        {"operation": "close", "when": "z1<0.5 | z1>2.0"},
+    ]
 
 
 def test_create_with_columns_of_the_former_version(model_config, recwarn):
@@ -504,11 +627,13 @@ def test_create_gate_flow_coef(model_config):
     comp = model_config.drainage_structures
     comp.create(_lines((SRC_1, SRC_2)), stype="gate", flow_coef=0.9, merge=False)
     assert comp.data.at[0, "flow_coef"] == 0.9
-    # without the argument a gate gets 1.0 and a culvert 0.6
+    # without the argument: the SFINCS defaults, 1.0 for a gate and a simple
+    # culvert and 0.6 for a detailed culvert; a gate takes 600 s to open
     comp.create(_lines((SRC_1, SRC_2)), stype="gate", merge=False)
     assert comp.data.at[0, "flow_coef"] == 1.0
+    assert comp.data.at[0, "opening_duration"] == 600.0
     comp.create(_lines((SRC_1_B, SRC_2_B)), stype="culvert_simple", merge=False)
-    assert comp.data.at[0, "flow_coef"] == 0.6
+    assert comp.data.at[0, "flow_coef"] == 1.0
     comp.create(_lines((SRC_1_B, SRC_2_B)), stype="culvert", merge=False)
     assert comp.data.at[0, "flow_coef"] == 0.6
 
@@ -550,3 +675,68 @@ def test_set_keeps_structures_with_both_ends_in_the_model(model_config):
     assert list(comp.data["name"]) == ["in"]
     with pytest.raises(ValueError, match="None of drainage structures"):
         comp.set(gdf.iloc[1:], merge=False)
+
+
+def test_set_rejects_unknown_type(model_config):
+    comp = model_config.drainage_structures
+    with pytest.raises(ValueError, match="Unsupported drainage structure type"):
+        comp.set(_lines((SRC_1, SRC_2), type=[99]), merge=False)
+
+
+def test_create_per_type(model_config):
+    """The create methods per type: the required settings come from the argument
+    or from a column, and are checked before any default is filled in."""
+    comp = model_config.drainage_structures
+    line, line_b = (SRC_1, SRC_2), (SRC_1_B, SRC_2_B)
+
+    # pump: the argument for all, or a value per pump in a column
+    comp.create_pump(_lines(line), discharge=2.5, merge=False)
+    comp.create_pump(_lines(line_b, q=[4.0]))
+    assert list(comp.data["type"]) == [1, 1]
+    assert list(comp.data["q"]) == [2.5, 4.0]
+    with pytest.raises(ValueError, match="'discharge'"):
+        comp.create_pump(_lines(line))
+
+    # simple culvert; a value in the column goes before the argument
+    comp.create_culvert_simple(
+        _lines(line, line_b, flow_coef=[0.3, None]),
+        flow_coef=0.5,
+        direction="positive",
+        merge=False,
+    )
+    assert list(comp.data["flow_coef"]) == [0.3, 0.5]
+    assert set(comp.data["direction"]) == {"positive"}
+    with pytest.raises(ValueError, match="'flow_coef'"):
+        comp.create_culvert_simple(_lines(line))
+
+    # detailed culvert: what is required follows from the shape
+    comp.create_culvert(
+        _lines(line), width=1.2, height=1.0, invert_1=0.2, invert_2=0.1, merge=False
+    )
+    row = comp.data.iloc[0]
+    assert int(row["type"]) == 5 and row["shape"] == "rectangular"
+    assert row["flow_coef"] == 0.6 and row["mannings_n"] == 0.013
+    comp.create_culvert(
+        _lines(line), shape="circular", diameter=0.8, invert_1=0.2, invert_2=0.1
+    )
+    assert comp.data.at[1, "shape"] == "circular"
+    assert comp.data.at[1, "diameter"] == 0.8
+    with pytest.raises(ValueError, match="'height'"):
+        comp.create_culvert(_lines(line), width=1.2, invert_1=0.2, invert_2=0.1)
+    with pytest.raises(ValueError, match="'invert_1', 'invert_2', 'diameter'"):
+        comp.create_culvert(_lines(line), shape="circular", width=1.2, height=1.0)
+
+    # gate
+    rules = [{"operation": "close", "when": "z2>1.5"}]
+    comp.create_gate(
+        _lines(line), width=5.0, sill_elevation=-1.0, rules=rules, merge=False
+    )
+    row = comp.data.iloc[0]
+    assert int(row["type"]) == 4 and row["width"] == 5.0
+    assert row["opening_duration"] == 600.0 and row["rules"] == rules
+    with pytest.raises(ValueError, match="'sill_elevation'"):
+        comp.create_gate(_lines(line), width=5.0)
+
+    # the input cannot make it another type of structure
+    with pytest.raises(ValueError, match="other types"):
+        comp.create_pump(_lines(line, type=[4]), discharge=1.0)

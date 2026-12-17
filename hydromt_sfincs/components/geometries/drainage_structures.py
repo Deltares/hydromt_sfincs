@@ -1,15 +1,15 @@
 import json
 import logging
+import tomllib
 import warnings
 from os.path import join
 from pathlib import Path
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Optional, Union
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 import tomli_w
-import tomllib
 from shapely.geometry import LineString, Point
 
 from hydromt import hydromt_step
@@ -23,18 +23,35 @@ if TYPE_CHECKING:
 logger = logging.getLogger(f"hydromt.{__name__}")
 
 
-# Default values for the non-core (type-specific) columns. These are
-# stamped on every row via :meth:`_set_defaults` before file data is
-# applied on top, so every row always has a value for every column
-# regardless of structure type.
+# Structure types: the integer code in the ``type`` column of the data and the
+# name in the TOML file. Code 3 was the check valve of the legacy file, which
+# is a simple culvert with direction "positive"; it is not stored.
+_TYPE_NAMES: dict = {1: "pump", 2: "culvert_simple", 4: "gate", 5: "culvert"}
+_TYPE_CODES: dict = {
+    "pump": 1,
+    "culvert_simple": 2,
+    "check_valve": 2,
+    "gate": 4,
+    "culvert": 5,
+}
+_DIRECTIONS = ("both", "positive", "negative")
+_SHAPES = ("rectangular", "circular")
+
+# Values for the parameter columns of a structure, stamped on every row by
+# :meth:`SfincsDrainageStructures._set_defaults` before the values of a file or
+# of ``create()`` are applied, so that every row has a value in every column
+# whatever its type. Where SFINCS has a default for a key, this is it (see
+# docs/input_structures.rst of SFINCS); some differ per type, see
+# _TYPE_DEFAULTS.
 _DEFAULTS: dict = {
     "q": 0.0,
-    # Culvert discharge coefficient. Gates use a different default -- see
-    # _GATE_FLOW_COEF below.
-    "flow_coef": 0.6,
+    "flow_coef": 1.0,
     "direction": "both",
+    "shape": "rectangular",
     "width": 10.0,
     "height": 2.0,
+    "diameter": 0.0,
+    "length": 0.0,
     "sill_elevation": 0.0,
     "mannings_n": 0.024,
     "invert_1": 0.0,
@@ -48,67 +65,25 @@ _DEFAULTS: dict = {
     "obs_2_y": np.nan,
 }
 
-# Gates use a different discharge coefficient default from culverts (the
-# 0.6 in _DEFAULTS above is the culvert value).
-_GATE_FLOW_COEF: float = 1.0
+# SFINCS defaults that depend on the structure type: a gate opens and closes
+# in 600 s (the other types at once), and a detailed culvert has the discharge
+# coefficient of an orifice and the roughness of a concrete barrel.
+_TYPE_DEFAULTS: dict = {
+    4: {"opening_duration": 600.0, "closing_duration": 600.0},
+    5: {"flow_coef": 0.6, "mannings_n": 0.013},
+}
 
-# Valid gate-rule operations (see sfincs_src_structures.f90): each rule is
-# an {"operation": ..., "when": ...} dict; rules are evaluated in order and
-# the first whose "when" expression fires sets the gate target
-# (open -> 1.0, close -> 0.0, hold -> freeze). If none fires the gate holds.
+# Valid rule operations (see sfincs_src_structures.f90): each rule is an
+# {"operation": ..., "when": ...} dict; rules are evaluated in order and the
+# first whose "when" expression fires sets the target (open -> 1.0,
+# close -> 0.0, hold -> freeze). If none fires the structure holds.
 _RULE_OPERATIONS = ("open", "close", "hold")
 
 # Parameter columns of the former fixed-column schema, still accepted as input
 # of create() (see _apply_legacy_columns)
 _LEGACY_PAR_COLUMNS = ("par1", "par2", "par3", "par4", "par5", "par6")
 
-
-def _apply_legacy_columns(gdf: gpd.GeoDataFrame, source: gpd.GeoDataFrame) -> None:
-    """Copy per-structure values given in the former column names into ``gdf``.
-
-    ``source`` has the same rows as ``gdf``. Its ``discharge`` column (an alias
-    of ``par1``) and ``par1`` .. ``par6`` columns are read as in the legacy
-    fixed-column file: the pump discharge; the flow coefficient of a simple
-    culvert; and for a gate the width, sill elevation, Manning's n, the water
-    level window in which it is open (``par4``, ``par5``) and the closing time.
-    Missing values are left alone.
-    """
-
-    def value(idx, column):
-        if column == "par1" and "par1" not in source.columns:
-            column = "discharge"
-        if column not in source.columns:
-            return None
-        v = source[column].iloc[idx]
-        return None if pd.isna(v) else float(v)
-
-    for idx in range(len(gdf)):
-        t = int(gdf.at[idx, "type"])
-        par1 = value(idx, "par1")
-        if t == 1:
-            if par1 is not None:
-                gdf.at[idx, "q"] = par1
-        elif t == 2:
-            if par1 is not None:
-                gdf.at[idx, "flow_coef"] = par1
-        elif t == 4:
-            for column, name in (
-                ("par1", "width"),
-                ("par2", "sill_elevation"),
-                ("par3", "mannings_n"),
-            ):
-                v = value(idx, column)
-                if v is not None:
-                    gdf.at[idx, name] = v
-            zmin, zmax = value(idx, "par4"), value(idx, "par5")
-            if zmin is not None and zmax is not None:
-                gdf.at[idx, "rules"] = [
-                    {"operation": "open", "when": f"z1>{zmin} & z1<{zmax}"}
-                ]
-            closing = value(idx, "par6")
-            if closing is not None:
-                gdf.at[idx, "closing_duration"] = closing
-                gdf.at[idx, "opening_duration"] = closing
+_TOML_SUFFIX = ".toml.drn"
 
 
 class SfincsDrainageStructures(ModelComponent):
@@ -124,6 +99,9 @@ class SfincsDrainageStructures(ModelComponent):
     ):
         self._filename: str = "sfincs.drn"
         self._data: gpd.GeoDataFrame = None
+        # Format of the file the structures were read from: "legacy" (the
+        # fixed-column file), "toml", or None for a new model.
+        self._format: Optional[str] = None
         super().__init__(
             model=model,
         )
@@ -185,18 +163,18 @@ class SfincsDrainageStructures(ModelComponent):
                 self.read()
 
     def _set_defaults(self, gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-        """Stamp every type-specific column on ``gdf`` with its default.
+        """Stamp every parameter column on ``gdf`` with its default.
 
-        Called before per-type values are copied in from a file, so every
-        row ends up with a value for every column regardless of which
-        structure type it is.
+        Called before the values of a file or of ``create()`` are copied in,
+        so every row ends up with a value for every column regardless of
+        which structure type it is. ``gdf`` has a default (0..n-1) index.
         """
         for col, default in _DEFAULTS.items():
             gdf[col] = default
-        # Gates use a different flow_coef default than the culvert value
-        # just stamped above.
-        gdf.loc[gdf["type"] == 4, "flow_coef"] = _GATE_FLOW_COEF
-        # Ordered list of gate control rules per row; each entry is an
+        for t, defaults in _TYPE_DEFAULTS.items():
+            for col, default in defaults.items():
+                gdf.loc[gdf["type"] == t, col] = default
+        # Ordered list of control rules per row; each entry is an
         # {"operation": "open"/"close"/"hold", "when": "<expr>"} dict.
         gdf["rules"] = [[] for _ in range(len(gdf))]
         # Observation points are where SFINCS senses z1/z2 for the control
@@ -209,11 +187,18 @@ class SfincsDrainageStructures(ModelComponent):
             gdf.at[i, "obs_2_x"], gdf.at[i, "obs_2_y"] = coords[-1]
         return gdf
 
+    # ----- read ---------------------------------------------------------
+
     def read(self, filename: str | Path = None):
         """Read SFINCS drainage structures file.
 
-        Auto-detects the new TOML format (``[[src_structure]]`` array)
-        and falls back to the legacy fixed-column ``.drn`` reader.
+        The format follows from the content of the file: a TOML file with
+        ``[[src_structure]]`` entries (SFINCS v2026.02), or else the legacy
+        fixed-column ``.drn`` file. The legacy types are translated: the
+        check valve (3) becomes a simple culvert with
+        ``direction="positive"``, and the gates (4: open in a water level
+        window, 5: closed in a time window) become gates with the
+        corresponding ``open`` and ``close`` rules.
         """
 
         self.root._assert_read_mode()
@@ -229,98 +214,80 @@ class SfincsDrainageStructures(ModelComponent):
                 f"Drainage structures file not found: {abs_file_path}"
             )
 
-        # Detect format: parseable as TOML with a ``src_structure`` key → new
-        # format; anything else → legacy fixed-column reader.
-        is_toml = False
-        try:
-            with open(abs_file_path, "rb") as f:
-                doc = tomllib.load(f)
-            is_toml = isinstance(doc, dict) and "src_structure" in doc
-        except tomllib.TOMLDecodeError:
-            is_toml = False
+        if _is_toml(abs_file_path):
+            self._read_toml(abs_file_path)
+            self._format = "toml"
+        else:
+            self._read_legacy(abs_file_path)
+            self._format = "legacy"
 
-        if is_toml:
-            self.read_toml(abs_file_path)
-            return
+    def _read_legacy(self, filename: Path) -> None:
+        """Read the legacy fixed-column file into the named columns.
 
-        # Legacy fixed-column reader → translate par1..par6 into the
-        # named-column schema. Defaults are stamped first, then the
-        # per-type values from the file overwrite them.
-        legacy = readers.read_drn(abs_file_path, crs=self.model.crs)
+        The conversion is the one SFINCS does itself (``convert_legacy_to_toml``
+        in ``sfincs_src_structures.f90``).
+        """
+        legacy = readers.read_drn(filename, crs=self.model.crs)
         if legacy.empty:
-            self.set(legacy, merge=False)
+            self._data = gpd.GeoDataFrame()
             return
 
+        legacy = legacy.reset_index(drop=True)
+        legacy_types = legacy["type"].astype(int).values
+        unknown = sorted({int(t) for t in legacy_types if t not in (1, 2, 3, 4, 5)})
+        if unknown:
+            raise ValueError(
+                f"Unknown drainage structure type(s) {unknown} in {filename}; "
+                "the legacy file has types 1 (pump), 2 (culvert), 3 (check "
+                "valve), 4 and 5 (gates)."
+            )
+
+        # legacy type -> type in the data
+        to_type = {1: 1, 2: 2, 3: 2, 4: 4, 5: 4}
         gdf = gpd.GeoDataFrame(
             {
                 "name": ["" for _ in range(len(legacy))],
-                "type": legacy["type"].astype(int).values,
+                "type": [to_type[int(t)] for t in legacy_types],
             },
             geometry=legacy.geometry.values,
             crs=self.model.crs,
         )
         self._set_defaults(gdf)
 
-        for idx, row in legacy.iterrows():
-            t = int(row["type"])
+        for idx in range(len(legacy)):
+            row = legacy.iloc[idx]
+            t = int(legacy_types[idx])
             if t == 1:
-                # pump
                 gdf.at[idx, "q"] = float(row["par1"])
-            elif t == 2:
-                # culvert_simple (two-way)
+            elif t in (2, 3):
                 gdf.at[idx, "flow_coef"] = float(row["par1"])
-                gdf.at[idx, "direction"] = "both"
-            elif t == 3:
-                # legacy check_valve → culvert_simple with direction=positive
-                gdf.at[idx, "type"] = 2
-                gdf.at[idx, "flow_coef"] = float(row["par1"])
-                gdf.at[idx, "direction"] = "positive"
-            elif t == 4:
-                # gate
+                gdf.at[idx, "direction"] = "positive" if t == 3 else "both"
+            else:
+                # gates: width, sill elevation, Manning's n, the window (water
+                # levels for type 4, times for type 5) and the closing time
                 gdf.at[idx, "width"] = float(row["par1"])
                 gdf.at[idx, "sill_elevation"] = float(row["par2"])
                 gdf.at[idx, "mannings_n"] = float(row["par3"])
-                zmin = float(row["par4"])
-                zmax = float(row["par5"])
-                gdf.at[idx, "rules"] = [
-                    {"operation": "open", "when": f"z1>{zmin} & z1<{zmax}"}
-                ]
-                closing = float(row["par6"])
-                gdf.at[idx, "closing_duration"] = closing
-                gdf.at[idx, "opening_duration"] = closing
-            elif t == 5:
-                # culvert (detailed)
-                gdf.at[idx, "flow_coef"] = float(row["par1"])
-                gdf.at[idx, "width"] = float(row["par2"])
-                gdf.at[idx, "height"] = float(row["par3"])
-                gdf.at[idx, "invert_1"] = float(row["par4"])
-                gdf.at[idx, "invert_2"] = float(row["par5"])
-                gdf.at[idx, "submergence_ratio"] = float(row["par6"])
-                gdf.at[idx, "direction"] = "both"
-            else:
-                logger.warning(
-                    "Skipping drainage structure at row %d with unknown type %d",
-                    idx,
-                    t,
+                gdf.at[idx, "rules"] = _legacy_gate_rules(
+                    float(row["par4"]), float(row["par5"]), timed=(t == 5)
                 )
+                gdf.at[idx, "closing_duration"] = float(row["par6"])
+                gdf.at[idx, "opening_duration"] = float(row["par6"])
 
         self.set(gdf, merge=False)
 
-    def read_toml(self, filename: str | Path) -> None:
-        """Read a drainage-structures file in the new TOML format.
+    def _read_toml(self, filename: Path) -> None:
+        """Read the TOML file (``[[src_structure]]`` entries).
 
-        Parses ``[[src_structure]]`` entries as described in
-        ``sfincs_src_structures.f90`` and stores them in the GeoDataFrame
-        using integer ``type`` codes (1=pump, 2=culvert_simple, 4=gate,
-        5=culvert). The legacy ``check_valve`` type is resolved on read
-        into ``culvert_simple`` + ``direction="positive"``.
+        See ``docs/input_structures.rst`` of SFINCS for the keys. Keys that
+        are not in the file get the SFINCS default. The ``check_valve`` type
+        is read as ``culvert_simple`` with ``direction="positive"``.
 
-        Gate control rules are read from the ordered ``[[src_structure.rule]]``
+        Control rules are read from the ordered ``[[src_structure.rule]]``
         tables (``operation`` = ``"open"``/``"close"``/``"hold"`` + ``when``)
-        into the ``rules`` column: an ordered list of
-        ``{"operation": ..., "when": ...}`` dicts per structure. Legacy files
-        using scalar ``rules_open`` / ``rules_close`` keys are still accepted
-        as a fallback and converted into that list.
+        into the ``rules`` column, for every structure type. Files with the
+        scalar ``rules_open`` / ``rules_close`` keys of an early version are
+        still accepted.
         """
         with open(filename, "rb") as f:
             doc = tomllib.load(f)
@@ -332,15 +299,7 @@ class SfincsDrainageStructures(ModelComponent):
         entries: list[dict] = []
         for entry in structs:
             ztype = str(entry.get("type", "")).lower()
-            if ztype == "pump":
-                t = 1
-            elif ztype in ("culvert_simple", "check_valve"):
-                t = 2
-            elif ztype == "gate":
-                t = 4
-            elif ztype == "culvert":
-                t = 5
-            else:
+            if ztype not in _TYPE_CODES:
                 logger.warning(
                     "Skipping src_structure %r: unsupported type %r",
                     entry.get("name"),
@@ -354,9 +313,13 @@ class SfincsDrainageStructures(ModelComponent):
             x2, y2 = float(src_2[0]), float(src_2[1])
 
             names.append(str(entry.get("name", "") or ""))
-            types.append(t)
+            types.append(_TYPE_CODES[ztype])
             geoms.append(LineString([(x1, y1), (x2, y2)]))
             entries.append({"_toml_type": ztype, **entry})
+
+        if not entries:
+            self._data = gpd.GeoDataFrame()
+            return
 
         gdf = gpd.GeoDataFrame(
             {"name": names, "type": types},
@@ -365,129 +328,119 @@ class SfincsDrainageStructures(ModelComponent):
         )
         self._set_defaults(gdf)
 
+        def copy_floats(idx: int, entry: dict, keys: tuple) -> None:
+            for key in keys:
+                if key in entry:
+                    gdf.at[idx, key] = float(entry[key])
+
         for idx, entry in enumerate(entries):
-            ztype = entry["_toml_type"]
-            direction = str(entry.get("direction", "") or "").lower()
             t = int(gdf.at[idx, "type"])
 
-            # Observation points apply to every type; default (stamped by
-            # _set_defaults) is the structure's own src points.
-            obs_1 = entry.get("obs_1")
-            if obs_1 is not None:
-                gdf.at[idx, "obs_1_x"] = float(obs_1[0])
-                gdf.at[idx, "obs_1_y"] = float(obs_1[1])
-            obs_2 = entry.get("obs_2")
-            if obs_2 is not None:
-                gdf.at[idx, "obs_2_x"] = float(obs_2[0])
-                gdf.at[idx, "obs_2_y"] = float(obs_2[1])
+            # Keys of every type. The observation points default (stamped
+            # by _set_defaults) to the structure's own src points.
+            for key in ("obs_1", "obs_2"):
+                obs = entry.get(key)
+                if obs is not None:
+                    gdf.at[idx, f"{key}_x"] = float(obs[0])
+                    gdf.at[idx, f"{key}_y"] = float(obs[1])
+            copy_floats(idx, entry, ("opening_duration", "closing_duration"))
 
             if t == 1:
-                gdf.at[idx, "q"] = float(entry.get("q", _DEFAULTS["q"]))
+                copy_floats(idx, entry, ("q",))
             elif t == 2:
-                # culvert_simple (or legacy check_valve alias)
-                if ztype == "check_valve":
-                    gdf.at[idx, "direction"] = "positive"
-                elif direction in ("both", "positive", "negative"):
-                    gdf.at[idx, "direction"] = direction
-                else:
-                    gdf.at[idx, "direction"] = "both"
-                gdf.at[idx, "flow_coef"] = float(
-                    entry.get("flow_coef", _DEFAULTS["flow_coef"])
-                )
+                copy_floats(idx, entry, ("flow_coef",))
             elif t == 4:
-                gdf.at[idx, "width"] = float(entry.get("width", _DEFAULTS["width"]))
-                gdf.at[idx, "sill_elevation"] = float(
-                    entry.get("sill_elevation", _DEFAULTS["sill_elevation"])
-                )
-                gdf.at[idx, "mannings_n"] = float(
-                    entry.get("mannings_n", _DEFAULTS["mannings_n"])
-                )
-                gdf.at[idx, "flow_coef"] = float(
-                    entry.get("flow_coef", _GATE_FLOW_COEF)
-                )
-                closing = float(
-                    entry.get("closing_duration", _DEFAULTS["closing_duration"])
-                )
-                gdf.at[idx, "closing_duration"] = closing
-                gdf.at[idx, "opening_duration"] = float(
-                    entry.get("opening_duration", closing)
+                copy_floats(
+                    idx, entry, ("width", "sill_elevation", "mannings_n", "flow_coef")
                 )
             elif t == 5:
-                if direction in ("both", "positive", "negative"):
-                    gdf.at[idx, "direction"] = direction
-                else:
-                    gdf.at[idx, "direction"] = "both"
-                gdf.at[idx, "flow_coef"] = float(
-                    entry.get("flow_coef", _DEFAULTS["flow_coef"])
-                )
-                gdf.at[idx, "width"] = float(entry.get("width", _DEFAULTS["width"]))
-                gdf.at[idx, "height"] = float(entry.get("height", _DEFAULTS["height"]))
-                gdf.at[idx, "invert_1"] = float(
-                    entry.get("invert_1", _DEFAULTS["invert_1"])
-                )
-                gdf.at[idx, "invert_2"] = float(
-                    entry.get("invert_2", _DEFAULTS["invert_2"])
-                )
-                gdf.at[idx, "submergence_ratio"] = float(
-                    entry.get("submergence_ratio", _DEFAULTS["submergence_ratio"])
+                shape = str(entry.get("shape", "") or "rectangular").lower()
+                if shape not in _SHAPES:
+                    raise ValueError(
+                        f"src_structure {entry.get('name')!r}: unknown shape "
+                        f"{shape!r}; expected one of {_SHAPES}"
+                    )
+                gdf.at[idx, "shape"] = shape
+                copy_floats(
+                    idx,
+                    entry,
+                    (
+                        "width",
+                        "height",
+                        "diameter",
+                        "invert_1",
+                        "invert_2",
+                        "flow_coef",
+                        "length",
+                        "mannings_n",
+                        "submergence_ratio",
+                    ),
                 )
 
-            # Rules apply to all non-pump types. The SFINCS TOML format
-            # carries them as an ordered array of tables under "rule"
-            # (each {operation = "open"/"close"/"hold", when = "<expr>"}).
-            # Order matters: SFINCS evaluates the rules in order and the
-            # first whose "when" fires wins. Older files used scalar
-            # rules_open / rules_close keys; accept those as a fallback.
-            if t != 1:
-                rules: list[dict] = []
-                for j, r in enumerate(entry.get("rule", []) or []):
-                    op = str(r.get("operation", "")).lower().strip()
-                    when = str(r.get("when", "") or "").strip()
-                    if op not in _RULE_OPERATIONS or not when:
-                        logger.warning(
-                            "Skipping invalid rule %d of src_structure %r "
-                            "(operation=%r, when=%r)",
-                            j + 1,
-                            entry.get("name", idx),
-                            op,
-                            when,
-                        )
-                        continue
-                    rules.append({"operation": op, "when": when})
-                # Fall back to legacy scalar keys when no rule tables present.
-                if not rules:
-                    rule_open = str(entry.get("rules_open", "") or "").strip()
-                    rule_close = str(entry.get("rules_close", "") or "").strip()
-                    if rule_open:
-                        rules.append({"operation": "open", "when": rule_open})
-                    if rule_close:
-                        rules.append({"operation": "close", "when": rule_close})
-                gdf.at[idx, "rules"] = rules
+            if t in (2, 5):
+                direction = str(entry.get("direction", "") or "both").lower()
+                if entry["_toml_type"] == "check_valve":
+                    direction = "positive"
+                gdf.at[idx, "direction"] = (
+                    direction if direction in _DIRECTIONS else "both"
+                )
+
+            # Rules, for every type. Order matters: SFINCS evaluates the
+            # rules in order and the first whose "when" fires wins.
+            rules: list[dict] = []
+            for j, r in enumerate(entry.get("rule", []) or []):
+                op = str(r.get("operation", "")).lower().strip()
+                when = str(r.get("when", "") or "").strip()
+                if op not in _RULE_OPERATIONS or not when:
+                    logger.warning(
+                        "Skipping invalid rule %d of src_structure %r "
+                        "(operation=%r, when=%r)",
+                        j + 1,
+                        entry.get("name", idx),
+                        op,
+                        when,
+                    )
+                    continue
+                rules.append({"operation": op, "when": when})
+            # Scalar keys of an early version, when there are no rule tables
+            if not rules:
+                rule_open = str(entry.get("rules_open", "") or "").strip()
+                rule_close = str(entry.get("rules_close", "") or "").strip()
+                if rule_open:
+                    rules.append({"operation": "open", "when": rule_open})
+                if rule_close:
+                    rules.append({"operation": "close", "when": rule_close})
+            gdf.at[idx, "rules"] = rules
 
         self.set(gdf, merge=False)
+
+    # ----- write --------------------------------------------------------
 
     def write(self, filename: str | Path = None):
         """Write SFINCS drainage structures.
 
-        The file format follows from the structures:
+        One file is written, in the format of the model:
 
-        * When the legacy fixed-column format can hold them without loss
-          (only pumps and simple culverts, without names, rules or separate
-          observation points, see :meth:`needs_toml`), the legacy file is
-          written (``sfincs.drn`` by default). This file is read by all
-          SFINCS versions.
-        * Otherwise the TOML file is written (``sfincs.toml.drn`` by
-          default) and ``drnfile`` is pointed at it. This needs SFINCS
-          v2026.02 or later. The legacy file is written next to it for
-          reference only; it is not complete and not referenced.
+        * Structures that were read from a legacy fixed-column file are
+          written to that format again, as long as it can hold them without
+          loss (only pumps and simple culverts, without names, rules or
+          separate observation points, see :meth:`needs_toml`). This file is
+          read by all SFINCS versions.
+        * Otherwise the TOML file is written: for a new model, for
+          structures that were read from a TOML file, and when the legacy
+          format cannot hold the structures. This needs SFINCS v2026.02 or
+          later.
+
+        When a model switches from the legacy file to TOML, the file gets a
+        new name (``sfincs.drn`` becomes ``sfincs.toml.drn``), ``drnfile`` is
+        pointed at it and a warning is logged. The legacy file is left as it
+        is.
 
         Parameters
         ----------
         filename : str or Path, optional
             File name; by default ``drnfile`` from the model config, or
-            ``sfincs.drn``. A name ending in ``.toml.drn`` belongs to the
-            TOML file, any other name to the legacy file; the name of the
-            other file is derived from it.
+            ``sfincs.toml.drn`` for a new model.
         """
 
         self.root._assert_write_mode()
@@ -496,43 +449,37 @@ class SfincsDrainageStructures(ModelComponent):
             logger.debug("No drainage structures data available to write.")
             return
 
+        legacy = self._format == "legacy" and not self.needs_toml()
         abs_file_path = self.model.config.get_set_file_variable(
-            key="drnfile", value=filename, default="sfincs.drn"
+            key="drnfile",
+            value=filename,
+            default=self._filename if legacy else _toml_name(self._filename),
         )
-        abs_file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # File names of the two formats, derived from each other
-        toml_suffix = ".toml.drn"
-        if abs_file_path.name.endswith(toml_suffix):
-            toml_path = abs_file_path
-            legacy_path = abs_file_path.with_name(
-                abs_file_path.name[: -len(toml_suffix)] + ".drn"
+        if (
+            self._format == "legacy"
+            and not legacy
+            and not abs_file_path.name.endswith(_TOML_SUFFIX)
+        ):
+            # The model had a legacy file, which cannot hold these structures
+            toml_path = abs_file_path.with_name(_toml_name(abs_file_path.name))
+            logger.warning(
+                "The drainage structures need the TOML file format of SFINCS "
+                "v2026.02: writing %s instead of the legacy file %s, and "
+                "pointing drnfile at it.",
+                toml_path.name,
+                abs_file_path.name,
             )
+            abs_file_path = self.model.config.get_set_file_variable(
+                key="drnfile", value=toml_path
+            )
+
+        abs_file_path.parent.mkdir(parents=True, exist_ok=True)
+        if legacy:
+            self._write_legacy(abs_file_path)
         else:
-            legacy_path = abs_file_path
-            toml_path = abs_file_path.with_name(abs_file_path.stem + toml_suffix)
-
-        def _config_name(path: Path) -> str:
-            """Value for ``drnfile``: keep the folder part of the current value."""
-            current = str(self.model.config.get("drnfile") or "")
-            return str(Path(current).with_name(path.name)) if current else path.name
-
-        if self.model.crs.is_geographic:
-            fmt = "%11.6f"
-        else:
-            fmt = "%11.1f"
-
-        # Legacy .drn write — build a par-backed view on the fly so the
-        # stored gdf stays in the named-column schema.
-        writers.write_drn(legacy_path, self._to_legacy_gdf(), fmt=fmt)
-
-        if self.needs_toml():
-            # The legacy file cannot hold these structures: SFINCS has to read
-            # the TOML file
-            self.write_toml(filename=toml_path)
-            self.model.config.set("drnfile", _config_name(toml_path))
-        else:
-            self.model.config.set("drnfile", _config_name(legacy_path))
+            self._write_toml(abs_file_path)
+            self._format = "toml"
 
         if self.model.write_gis:
             # GeoJSON fields cannot hold lists — serialize the rules
@@ -555,7 +502,8 @@ class SfincsDrainageStructures(ModelComponent):
         culvert (flow coefficient; two-way, or one-way as the legacy check
         valve). Anything else needs TOML (SFINCS v2026.02 or later): gates,
         detailed culverts, a ``"negative"`` flow direction, control rules,
-        observation points that differ from the source points, and names.
+        opening or closing durations, observation points that differ from
+        the source points, and names.
         """
         data = self.data
         if data.empty:
@@ -569,6 +517,10 @@ class SfincsDrainageStructures(ModelComponent):
             rules = row.get("rules")
             if isinstance(rules, list) and len(rules) > 0:
                 return True
+            for key in ("opening_duration", "closing_duration"):
+                value = row.get(key)
+                if pd.notna(value) and float(value) != 0.0:
+                    return True
             if t == 2:
                 direction = str(row.get("direction", "") or "both").lower()
                 if direction not in ("both", "positive"):
@@ -588,13 +540,15 @@ class SfincsDrainageStructures(ModelComponent):
                     return True
         return False
 
-    def _to_legacy_gdf(self) -> gpd.GeoDataFrame:
-        """Build a legacy par1..par6 GeoDataFrame from the named-column data.
+    def _write_legacy(self, filename: Path) -> None:
+        """Write the legacy fixed-column file.
 
-        Used only for writing the fixed-column ``.drn`` file via
-        :func:`writers.write_drn`. The stored gdf is not modified.
+        Only called when it can hold the structures (see :meth:`needs_toml`):
+        pumps (type 1, discharge) and simple culverts (type 2, or 3 for a
+        one-way culvert: the check valve; flow coefficient).
         """
-        n = len(self.data)
+        data = self.data
+        n = len(data)
         legacy = gpd.GeoDataFrame(
             {
                 "type": [0] * n,
@@ -605,91 +559,50 @@ class SfincsDrainageStructures(ModelComponent):
                 "par5": [0.0] * n,
                 "par6": [0.0] * n,
             },
-            geometry=self.data.geometry.values,
+            geometry=data.geometry.values,
             crs=self.model.crs,
         )
-        for idx, (_, row) in enumerate(self.data.iterrows()):
-            t = int(row["type"])
-            if t == 1:
+        for idx, (_, row) in enumerate(data.iterrows()):
+            if int(row["type"]) == 1:
                 legacy.at[idx, "type"] = 1
                 legacy.at[idx, "par1"] = float(row["q"])
-            elif t == 2:
-                direction = str(row.get("direction", "") or "both").lower()
-                if direction == "positive":
-                    # Round-trip legacy check_valve so SFINCS (which has
-                    # no direction flag in the fixed-column format) still
-                    # gets the one-way semantics.
-                    legacy.at[idx, "type"] = 3
-                else:
-                    legacy.at[idx, "type"] = 2
-                legacy.at[idx, "par1"] = float(row["flow_coef"])
-            elif t == 4:
-                legacy.at[idx, "type"] = 4
-                legacy.at[idx, "par1"] = float(row["width"])
-                legacy.at[idx, "par2"] = float(row["sill_elevation"])
-                legacy.at[idx, "par3"] = float(row["mannings_n"])
-                legacy.at[idx, "par6"] = float(row["closing_duration"])
-            elif t == 5:
-                legacy.at[idx, "type"] = 5
-                legacy.at[idx, "par1"] = float(row["flow_coef"])
-                legacy.at[idx, "par2"] = float(row["width"])
-                legacy.at[idx, "par3"] = float(row["height"])
-                legacy.at[idx, "par4"] = float(row["invert_1"])
-                legacy.at[idx, "par5"] = float(row["invert_2"])
-                legacy.at[idx, "par6"] = float(row["submergence_ratio"])
             else:
-                legacy.at[idx, "type"] = t
-        return legacy
+                direction = str(row.get("direction", "") or "both").lower()
+                legacy.at[idx, "type"] = 3 if direction == "positive" else 2
+                legacy.at[idx, "par1"] = float(row["flow_coef"])
 
-    def write_toml(self, filename: str | Path = None) -> None:
-        """Write drainage structures in the new TOML format.
+        fmt = "%11.6f" if self.model.crs.is_geographic else "%11.1f"
+        writers.write_drn(filename, legacy, fmt=fmt)
 
-        Default filename is ``sfincs.toml.drn``. Emits all per-type
-        parameters for each ``[[src_structure]]`` entry. For non-pump
-        structures, the ``rules`` list is written in order as
-        ``[[src_structure.rule]]`` tables (``operation`` =
-        ``"open"``/``"close"``/``"hold"``, ``when`` = expression), which is
-        the format the SFINCS reader expects. Structures with no rules get
-        no ``rule`` tables (SFINCS treats them as always open).
+    def _write_toml(self, filename: Path) -> None:
+        """Write the TOML file: one ``[[src_structure]]`` entry per structure.
+
+        Every entry has the keys of its type. The rules of a structure are
+        written in order as an array of ``rule`` tables (``operation`` and
+        ``when``), which is the same TOML data as ``[[src_structure.rule]]``.
+        A structure needs a name in this format: one without gets
+        ``drn_001``, ...
         """
-        self.root._assert_write_mode()
-
-        if self.data.empty:
-            logger.debug("No drainage structures available to write.")
-            return
-
-        abs_file_path = self.model.config.get_set_file_variable(
-            key="drnfile", value=filename, default="sfincs.toml.drn"
-        )
-        abs_file_path.parent.mkdir(parents=True, exist_ok=True)
+        data = self.data
+        used = {str(n).strip() for n in data.get("name", []) if str(n or "").strip()}
 
         tables: list[dict] = []
-        for idx, (_, row) in enumerate(self.data.iterrows()):
+        for idx, (_, row) in enumerate(data.iterrows()):
             coords = list(row.geometry.coords)
             x1, y1 = float(coords[0][0]), float(coords[0][1])
             x2, y2 = float(coords[-1][0]), float(coords[-1][1])
 
             t = int(row["type"])
-            name = str(row.get("name", "") or f"drn_{idx + 1:03d}")
-
-            if t == 1:
-                type_str = "pump"
-            elif t == 2:
-                type_str = "culvert_simple"
-            elif t == 4:
-                type_str = "gate"
-            elif t == 5:
-                type_str = "culvert"
-            else:
-                logger.warning(
-                    "Skipping drainage structure %r with unknown type %s",
-                    name,
-                    t,
-                )
-                continue
+            name = str(row.get("name", "") or "").strip()
+            if not name:
+                i = idx + 1
+                while f"drn_{i:03d}" in used:
+                    i += 1
+                name = f"drn_{i:03d}"
+                used.add(name)
 
             entry: dict = {
-                "type": type_str,
+                "type": _TYPE_NAMES[t],
                 "name": name,
                 "src_1": [x1, y1],
                 "src_2": [x2, y2],
@@ -703,54 +616,61 @@ class SfincsDrainageStructures(ModelComponent):
                 entry["obs_1"] = [obs_1_x, obs_1_y]
             if (obs_2_x, obs_2_y) != (x2, y2):
                 entry["obs_2"] = [obs_2_x, obs_2_y]
+
+            if t in (2, 5):
+                direction = str(row.get("direction", "") or "both").lower()
+                entry["direction"] = direction if direction in _DIRECTIONS else "both"
+
             if t == 1:
                 entry["q"] = float(row["q"])
             elif t == 2:
-                direction = str(row.get("direction", "") or "both").lower()
-                if direction not in ("both", "positive", "negative"):
-                    direction = "both"
-                entry["direction"] = direction
                 entry["flow_coef"] = float(row["flow_coef"])
             elif t == 4:
                 entry["width"] = float(row["width"])
                 entry["sill_elevation"] = float(row["sill_elevation"])
                 entry["mannings_n"] = float(row["mannings_n"])
                 entry["flow_coef"] = float(row["flow_coef"])
-                entry["opening_duration"] = float(row["opening_duration"])
-                entry["closing_duration"] = float(row["closing_duration"])
             elif t == 5:
-                direction = str(row.get("direction", "") or "both").lower()
-                if direction not in ("both", "positive", "negative"):
-                    direction = "both"
-                entry["direction"] = direction
-                entry["flow_coef"] = float(row["flow_coef"])
-                entry["width"] = float(row["width"])
-                entry["height"] = float(row["height"])
+                shape = str(row.get("shape", "") or "rectangular").lower()
+                if shape == "circular":
+                    entry["shape"] = shape
+                    entry["diameter"] = float(row["diameter"])
+                else:
+                    entry["width"] = float(row["width"])
+                    entry["height"] = float(row["height"])
                 entry["invert_1"] = float(row["invert_1"])
                 entry["invert_2"] = float(row["invert_2"])
+                entry["flow_coef"] = float(row["flow_coef"])
+                entry["length"] = float(row["length"])
+                entry["mannings_n"] = float(row["mannings_n"])
                 entry["submergence_ratio"] = float(row["submergence_ratio"])
 
-            # Rules apply to every non-pump type. SFINCS reads them as an
-            # ordered array of tables under the "rule" sub-key
-            # (each -> [[src_structure.rule]] with "operation" + "when").
-            # Emit the stored rules list in order — order matters, the
-            # first rule whose "when" fires wins.
-            if t != 1:
-                stored = row.get("rules")
-                rules: list[dict] = []
-                if isinstance(stored, list):
-                    for r in stored:
-                        op = str(r.get("operation", "")).lower().strip()
-                        when = str(r.get("when", "") or "").strip()
-                        if op in _RULE_OPERATIONS and when:
-                            rules.append({"operation": op, "when": when})
-                if rules:
-                    entry["rule"] = rules
+            # A gate always gets its durations; the other types open and
+            # close at once unless a duration is set.
+            for key in ("opening_duration", "closing_duration"):
+                value = float(row[key])
+                if t == 4 or value != 0.0:
+                    entry[key] = value
+
+            # Rules, for every type, in order: the first rule whose "when"
+            # fires wins.
+            stored = row.get("rules")
+            rules: list[dict] = []
+            if isinstance(stored, list):
+                for r in stored:
+                    op = str(r.get("operation", "")).lower().strip()
+                    when = str(r.get("when", "") or "").strip()
+                    if op in _RULE_OPERATIONS and when:
+                        rules.append({"operation": op, "when": when})
+            if rules:
+                entry["rule"] = rules
 
             tables.append(entry)
 
-        with open(abs_file_path, "wb") as f:
+        with open(filename, "wb") as f:
             tomli_w.dump({"src_structure": tables}, f)
+
+    # ----- set / create / delete / clear --------------------------------
 
     def set(self, gdf: gpd.GeoDataFrame, merge: bool = True):
         """Set SFINCS drainage structures.
@@ -773,6 +693,15 @@ class SfincsDrainageStructures(ModelComponent):
             raise ValueError(
                 f"Drainage structures CRS {gdf.crs} does not match model CRS {self.model.crs}."
             )
+        if "type" in gdf.columns:
+            valid = gdf["type"].isin(list(_TYPE_NAMES))
+            if not valid.all():
+                raise ValueError(
+                    "Unsupported drainage structure type(s) "
+                    f"{sorted(set(gdf.loc[~valid, 'type'].tolist()), key=str)}; "
+                    "expected 1 (pump), 2 (simple culvert), 4 (gate) or 5 "
+                    "(detailed culvert)."
+                )
 
         # Drop the structures outside of the model region. A structure links
         # the cells at its two ends: these must be in the model. The line
@@ -789,8 +718,8 @@ class SfincsDrainageStructures(ModelComponent):
         ]
         within = ends[0].within(region) & ends[1].within(region)
 
-        if within.any() == True:
-            if within.all() == False:
+        if within.any():
+            if not within.all():
                 removed = gdf[~within]
                 gdf = gdf[within]
                 logger.info(
@@ -821,14 +750,18 @@ class SfincsDrainageStructures(ModelComponent):
         width: float = 10.0,
         height: float = 2.0,
         sill_elevation: float = 0.0,
-        mannings_n: float = 0.024,
+        mannings_n: float = None,
         invert_1: float = 0.0,
         invert_2: float = 0.0,
         submergence_ratio: float = 0.67,
-        opening_duration: float = 0.0,
-        closing_duration: float = 0.0,
+        opening_duration: float = None,
+        closing_duration: float = None,
         rules: list = None,
         merge: bool = True,
+        direction: str = None,
+        shape: str = None,
+        diameter: float = None,
+        length: float = None,
         alpha: float = None,
         manning_n: float = None,
         closing_time: float = None,
@@ -836,7 +769,13 @@ class SfincsDrainageStructures(ModelComponent):
         zmax: float = None,
         **kwargs,
     ):
-        """Create drainage structures such as pumps, culverts, or gates.
+        """Create drainage structures of any type: pumps, culverts or gates.
+
+        This is the general method, for input with mixed types (a ``type``
+        column) and for editors. For one type of structure,
+        :meth:`create_pump`, :meth:`create_culvert_simple`,
+        :meth:`create_culvert` and :meth:`create_gate` have only the
+        arguments of that type and check that the required ones are given.
 
         Adds model layer:
 
@@ -859,8 +798,9 @@ class SfincsDrainageStructures(ModelComponent):
         discharge : float, optional
             Pump discharge (m3/s), by default 0.0.
         flow_coef : float, optional
-            Flow (discharge) coefficient of a culvert or gate. By default 0.6 for
-            culverts and 1.0 for gates.
+            Flow (discharge) coefficient of a culvert or gate. By default the
+            SFINCS default: 0.6 for a detailed culvert, 1.0 for a simple
+            culvert and a gate.
         width : float, optional
             Gate width or culvert width (m), by default 10.0.
         height : float, optional
@@ -868,26 +808,40 @@ class SfincsDrainageStructures(ModelComponent):
         sill_elevation : float, optional
             Gate sill elevation (m), by default 0.0.
         mannings_n : float, optional
-            Gate Manning's n, by default 0.024.
+            Manning's n of the gate sill or the culvert barrel. By default the
+            SFINCS default: 0.024 for a gate, 0.013 for a detailed culvert.
         invert_1, invert_2 : float, optional
             Detailed culvert invert elevations at the two endpoints (m), by default 0.0.
         submergence_ratio : float, optional
             Detailed culvert submergence ratio, by default 0.67.
         opening_duration, closing_duration : float, optional
-            Gate opening/closing ramp durations (s), by default 0.0.
+            Time (s) a structure takes to open and to close. By default the
+            SFINCS default: 600 s for a gate, 0 s (at once) for the other types.
         rules : list of dict, optional
-            Ordered gate control rules, each an
+            Ordered control rules, each an
             ``{"operation": "open"/"close"/"hold", "when": "<expr>"}`` dict.
             Rules are evaluated in order; the first whose ``when`` expression
             fires wins. By default no rules (structure stays fully open).
         merge : bool, optional
             If True, merge with existing drainage locations, by default True.
+        direction : {'both', 'positive', 'negative'}, optional
+            Flow direction of a culvert: both ways (default), only from the
+            first to the second point, or only the other way.
+        shape : {'rectangular', 'circular'}, optional
+            Barrel shape of a detailed culvert, by default "rectangular"
+            (``width`` and ``height``); "circular" uses ``diameter``.
+        diameter : float, optional
+            Barrel diameter (m) of a circular detailed culvert.
+        length : float, optional
+            Barrel length (m) of a detailed culvert, for the friction loss.
+            By default 0.0 (no friction loss).
         alpha, manning_n, closing_time, zmin, zmax : float, optional
             Deprecated names, still accepted with a warning: ``alpha`` is now
             ``flow_coef``, ``manning_n`` is ``mannings_n``, ``closing_time`` sets
             both ``opening_duration`` and ``closing_duration``, and
-            ``zmin`` / ``zmax`` become the gate rule
-            ``open when z1>zmin & z1<zmax`` (unless ``rules`` is given).
+            ``zmin`` / ``zmax`` become the gate rules
+            ``open when z1>zmin & z1<zmax`` and ``close when z1<zmin | z1>zmax``
+            (unless ``rules`` is given).
         """
 
         # Deprecated argument names (hydromt_sfincs < 2.1)
@@ -920,7 +874,7 @@ class SfincsDrainageStructures(ModelComponent):
             # the legacy gate: open while the water level is between zmin and zmax
             lower = 0.0 if zmin is None else float(zmin)
             upper = 1.0 if zmax is None else float(zmax)
-            rules = [{"operation": "open", "when": f"z1>{lower} & z1<{upper}"}]
+            rules = _legacy_gate_rules(lower, upper, timed=False)
 
         stype = stype.lower()
         svalues = {
@@ -933,6 +887,10 @@ class SfincsDrainageStructures(ModelComponent):
         }
         if stype not in svalues:
             raise ValueError("stype must be one of " + ", ".join(sorted(svalues)) + ".")
+        if direction is not None and str(direction).lower() not in _DIRECTIONS:
+            raise ValueError(f"direction must be one of {_DIRECTIONS}.")
+        if shape is not None and str(shape).lower() not in _SHAPES:
+            raise ValueError(f"shape must be one of {_SHAPES}.")
 
         # read, clip and reproject
         gdf_in = self.data_catalog.get_geodataframe(
@@ -978,14 +936,21 @@ class SfincsDrainageStructures(ModelComponent):
         # Build the new-schema gdf with defaults, then overwrite per row.
         n = len(lines)
         if "type" in lines.columns:
-            types = [int(v) for v in lines["type"].values]
+            types = [t if pd.isna(v) else int(v) for v in lines["type"].values]
         else:
             types = [t] * n
+        unknown = sorted({v for v in types if v not in (1, 2, 3, 4, 5)})
+        if unknown:
+            raise ValueError(
+                f"Unsupported drainage structure type(s) {unknown} in the 'type' "
+                "column; expected 1 (pump), 2 (simple culvert), 3 (check valve), "
+                "4 (gate) or 5 (detailed culvert)."
+            )
         # the former check valve (type 3) is a simple culvert that flows one way
         one_way = [v == 3 for v in types]
         types = [2 if v == 3 else v for v in types]
         if "name" in lines.columns:
-            names = [str(v) for v in lines["name"].values]
+            names = ["" if pd.isna(v) else str(v) for v in lines["name"].values]
         else:
             names = ["" for _ in range(n)]
 
@@ -996,47 +961,71 @@ class SfincsDrainageStructures(ModelComponent):
         )
         self._set_defaults(gdf)
 
-        # Overwrite defaults with scalar kwargs per-type (only values that
-        # apply to that type are written).
+        # The arguments, per type: only the values of that type are written,
+        # and an argument that is not given leaves the default.
+        def assign(idx: int, **values) -> None:
+            for col, value in values.items():
+                if value is not None:
+                    gdf.at[idx, col] = (
+                        str(value).lower() if isinstance(value, str) else float(value)
+                    )
+
         for idx in range(n):
             row_t = int(gdf.at[idx, "type"])
+            assign(
+                idx,
+                opening_duration=opening_duration,
+                closing_duration=closing_duration,
+            )
             if row_t == 1:
-                gdf.at[idx, "q"] = float(discharge)
+                assign(idx, q=discharge)
             elif row_t == 2:
-                gdf.at[idx, "direction"] = (
-                    "positive" if one_way[idx] else default_direction or "both"
+                assign(
+                    idx,
+                    flow_coef=flow_coef,
+                    direction=(
+                        "positive"
+                        if one_way[idx]
+                        else direction or default_direction or "both"
+                    ),
                 )
-                if flow_coef is not None:
-                    gdf.at[idx, "flow_coef"] = float(flow_coef)
             elif row_t == 4:
-                if flow_coef is not None:
-                    gdf.at[idx, "flow_coef"] = float(flow_coef)
-                gdf.at[idx, "width"] = float(width)
-                gdf.at[idx, "sill_elevation"] = float(sill_elevation)
-                gdf.at[idx, "mannings_n"] = float(mannings_n)
-                gdf.at[idx, "opening_duration"] = float(opening_duration)
-                gdf.at[idx, "closing_duration"] = float(closing_duration)
+                assign(
+                    idx,
+                    flow_coef=flow_coef,
+                    width=width,
+                    sill_elevation=sill_elevation,
+                    mannings_n=mannings_n,
+                )
             elif row_t == 5:
-                gdf.at[idx, "direction"] = default_direction or "both"
-                if flow_coef is not None:
-                    gdf.at[idx, "flow_coef"] = float(flow_coef)
-                gdf.at[idx, "width"] = float(width)
-                gdf.at[idx, "height"] = float(height)
-                gdf.at[idx, "invert_1"] = float(invert_1)
-                gdf.at[idx, "invert_2"] = float(invert_2)
-                gdf.at[idx, "submergence_ratio"] = float(submergence_ratio)
-
-            if row_t != 1:
-                gdf.at[idx, "rules"] = list(rules) if rules else []
+                assign(
+                    idx,
+                    flow_coef=flow_coef,
+                    direction=direction or default_direction or "both",
+                    shape=shape,
+                    width=width,
+                    height=height,
+                    diameter=diameter,
+                    length=length,
+                    mannings_n=mannings_n,
+                    invert_1=invert_1,
+                    invert_2=invert_2,
+                    submergence_ratio=submergence_ratio,
+                )
+            gdf.at[idx, "rules"] = [dict(r) for r in rules] if rules else []
 
         # Values per structure in the form of the former version
         if "discharge" in lines.columns or par_columns:
             _apply_legacy_columns(gdf, lines)
 
-        # Let any explicit columns in the input gdf override the scalars.
+        # A value in a column of the input goes before the argument; rows
+        # without a value in the column keep the argument (or default).
         for col in _DEFAULTS:
             if col in lines.columns:
-                gdf[col] = lines[col].values
+                values = lines[col]
+                given = values.notna().values
+                if given.any():
+                    gdf.loc[given, col] = values.values[given]
         # ... and its rules: a row that has a list of rules in the column (also an
         # empty one) keeps it, e.g. when the structures of this component are
         # passed in again after an edit. Rows without a value use the argument.
@@ -1045,11 +1034,363 @@ class SfincsDrainageStructures(ModelComponent):
                 stored = lines["rules"].iloc[idx]
                 if isinstance(stored, str) and stored.strip():
                     stored = json.loads(stored)  # as written to the gis file
-                if isinstance(stored, list) and int(gdf.at[idx, "type"]) != 1:
+                if isinstance(stored, list):
                     gdf.at[idx, "rules"] = [dict(r) for r in stored]
 
         self.set(gdf, merge=merge)
-        self.model.config.set("drnfile", "sfincs.drn")
+        if self.model.config.get("drnfile") is None:
+            # a new model gets the TOML file, see write()
+            self.model.config.set(
+                "drnfile",
+                (
+                    self._filename
+                    if self._format == "legacy"
+                    else _toml_name(self._filename)
+                ),
+            )
+
+    @hydromt_step
+    def create_pump(
+        self,
+        locations: Union[str, Path, gpd.GeoDataFrame],
+        discharge: float = None,
+        rules: list = None,
+        merge: bool = True,
+        **kwargs,
+    ):
+        """Create drainage pumps.
+
+        A pump moves the discharge from the first to the second point of its
+        line. The discharge is required: give it here for all pumps, or per
+        pump in a ``q`` column of ``locations`` (a value in the column goes
+        before the argument).
+
+        Parameters
+        ----------
+        locations : str, Path, geopandas.GeoDataFrame
+            Path, data source name, or geopandas object with the lines of the
+            pumps, from intake to outfall (the first and last point are used).
+        discharge : float, optional
+            Pump discharge (m3/s). Required, unless every pump has a value
+            in a ``q`` column.
+        rules : list of dict, optional
+            Ordered control rules, each an
+            ``{"operation": "open"/"close"/"hold", "when": "<expr>"}`` dict,
+            e.g. to switch the pump on above a water level. By default no
+            rules: the pump is always on.
+        merge : bool, optional
+            If True (default), add to the existing drainage structures.
+        **kwargs
+            Passed to ``data_catalog.get_geodataframe``.
+
+        See Also
+        --------
+        create_culvert_simple, create_culvert, create_gate, create
+        """
+        self._create_type(
+            locations,
+            stype="pump",
+            required={"discharge": (discharge, ("q", "discharge", "par1"))},
+            merge=merge,
+            kwargs=kwargs,
+            discharge=discharge,
+            rules=rules,
+        )
+
+    @hydromt_step
+    def create_culvert_simple(
+        self,
+        locations: Union[str, Path, gpd.GeoDataFrame],
+        flow_coef: float = None,
+        direction: str = "both",
+        rules: list = None,
+        merge: bool = True,
+        **kwargs,
+    ):
+        """Create simple culverts (one lumped flow coefficient).
+
+        The discharge is ``flow_coef * sqrt(dh)``, with ``dh`` the water
+        level difference between the two points. With
+        ``direction="positive"`` this is a check valve. The flow coefficient
+        is required: give it here for all culverts, or per culvert in a
+        ``flow_coef`` column of ``locations`` (a value in the column goes
+        before the argument).
+
+        Parameters
+        ----------
+        locations : str, Path, geopandas.GeoDataFrame
+            Path, data source name, or geopandas object with the lines of the
+            culverts (the first and last point are used).
+        flow_coef : float, optional
+            Lumped flow coefficient (m3/s at 1 m water level difference).
+            Required, unless every culvert has a value in a ``flow_coef``
+            column.
+        direction : {'both', 'positive', 'negative'}, optional
+            Flow both ways (default), only from the first to the second
+            point, or only the other way.
+        rules : list of dict, optional
+            Ordered control rules, each an
+            ``{"operation": "open"/"close"/"hold", "when": "<expr>"}`` dict.
+            By default no rules: the culvert is always open.
+        merge : bool, optional
+            If True (default), add to the existing drainage structures.
+        **kwargs
+            Passed to ``data_catalog.get_geodataframe``.
+
+        See Also
+        --------
+        create_pump, create_culvert, create_gate, create
+        """
+        self._create_type(
+            locations,
+            stype="culvert_simple",
+            required={"flow_coef": (flow_coef, ("flow_coef", "discharge", "par1"))},
+            merge=merge,
+            kwargs=kwargs,
+            flow_coef=flow_coef,
+            direction=direction,
+            rules=rules,
+        )
+
+    @hydromt_step
+    def create_culvert(
+        self,
+        locations: Union[str, Path, gpd.GeoDataFrame],
+        invert_1: float = None,
+        invert_2: float = None,
+        width: float = None,
+        height: float = None,
+        diameter: float = None,
+        shape: str = "rectangular",
+        length: float = None,
+        mannings_n: float = None,
+        flow_coef: float = None,
+        direction: str = "both",
+        rules: list = None,
+        merge: bool = True,
+        **kwargs,
+    ):
+        """Create detailed culverts (barrel with a shape and invert levels).
+
+        Needs SFINCS v2026.02 or later. Required are the invert levels and
+        the size of the barrel: ``width`` and ``height`` for a rectangular
+        barrel, ``diameter`` for a circular one. Give them here for all
+        culverts, or per culvert in a column of ``locations`` with the same
+        name (a value in the column goes before the argument).
+
+        Parameters
+        ----------
+        locations : str, Path, geopandas.GeoDataFrame
+            Path, data source name, or geopandas object with the lines of the
+            culverts (the first and last point are used).
+        invert_1, invert_2 : float, optional
+            Invert level (m, datum of the bed levels) at the first and at
+            the second point. Required.
+        width, height : float, optional
+            Width and height (m) of a rectangular barrel. Required for
+            ``shape="rectangular"``.
+        diameter : float, optional
+            Diameter (m) of a circular barrel. Required for
+            ``shape="circular"``.
+        shape : {'rectangular', 'circular'}, optional
+            Shape of the barrel, by default "rectangular".
+        length : float, optional
+            Length (m) of the barrel, for the friction loss. SFINCS default:
+            0.0 (no friction loss, i.e. an orifice).
+        mannings_n : float, optional
+            Manning's n of the barrel. SFINCS default: 0.013 (concrete).
+        flow_coef : float, optional
+            Discharge coefficient. SFINCS default: 0.6.
+        direction : {'both', 'positive', 'negative'}, optional
+            Flow both ways (default), only from the first to the second
+            point, or only the other way.
+        rules : list of dict, optional
+            Ordered control rules, each an
+            ``{"operation": "open"/"close"/"hold", "when": "<expr>"}`` dict.
+            By default no rules: the culvert is always open.
+        merge : bool, optional
+            If True (default), add to the existing drainage structures.
+        **kwargs
+            Passed to ``data_catalog.get_geodataframe``.
+
+        See Also
+        --------
+        create_pump, create_culvert_simple, create_gate, create
+        """
+        self._create_type(
+            locations,
+            stype="culvert",
+            required={
+                "invert_1": (invert_1, ("invert_1",)),
+                "invert_2": (invert_2, ("invert_2",)),
+            },
+            # which of these is required follows from the shape of each culvert
+            barrel={"width": width, "height": height, "diameter": diameter},
+            merge=merge,
+            kwargs=kwargs,
+            invert_1=invert_1,
+            invert_2=invert_2,
+            width=width,
+            height=height,
+            diameter=diameter,
+            shape=shape,
+            length=length,
+            mannings_n=mannings_n,
+            flow_coef=flow_coef,
+            direction=direction,
+            rules=rules,
+        )
+
+    @hydromt_step
+    def create_gate(
+        self,
+        locations: Union[str, Path, gpd.GeoDataFrame],
+        width: float = None,
+        sill_elevation: float = None,
+        mannings_n: float = None,
+        flow_coef: float = None,
+        opening_duration: float = None,
+        closing_duration: float = None,
+        rules: list = None,
+        merge: bool = True,
+        **kwargs,
+    ):
+        """Create gates (an opening with a sill, operated by control rules).
+
+        Needs SFINCS v2026.02 or later. The width and the sill elevation are
+        required: give them here for all gates, or per gate in a column of
+        ``locations`` with the same name (a value in the column goes before
+        the argument).
+
+        Parameters
+        ----------
+        locations : str, Path, geopandas.GeoDataFrame
+            Path, data source name, or geopandas object with the lines of the
+            gates (the first and last point are used).
+        width : float, optional
+            Width of the gate (m). Required.
+        sill_elevation : float, optional
+            Elevation of the sill (m, datum of the bed levels). Required.
+        mannings_n : float, optional
+            Manning's n of the sill. SFINCS default: 0.024.
+        flow_coef : float, optional
+            Discharge coefficient for additional losses. SFINCS default: 1.0
+            (no extra loss).
+        opening_duration, closing_duration : float, optional
+            Time (s) the gate takes to open and to close. SFINCS default:
+            600 s.
+        rules : list of dict, optional
+            Ordered control rules, each an
+            ``{"operation": "open"/"close"/"hold", "when": "<expr>"}`` dict,
+            e.g. ``[{"operation": "close", "when": "z2>1.5"},
+            {"operation": "open", "when": "z2<1.0"}]``. The first rule whose
+            ``when`` expression is true sets the target; when none is, the
+            gate stays as it is. By default no rules: the gate is always
+            open.
+        merge : bool, optional
+            If True (default), add to the existing drainage structures.
+        **kwargs
+            Passed to ``data_catalog.get_geodataframe``.
+
+        See Also
+        --------
+        create_pump, create_culvert_simple, create_culvert, create
+        """
+        self._create_type(
+            locations,
+            stype="gate",
+            required={
+                "width": (width, ("width", "par1")),
+                "sill_elevation": (sill_elevation, ("sill_elevation", "par2")),
+            },
+            merge=merge,
+            kwargs=kwargs,
+            width=width,
+            sill_elevation=sill_elevation,
+            mannings_n=mannings_n,
+            flow_coef=flow_coef,
+            opening_duration=opening_duration,
+            closing_duration=closing_duration,
+            rules=rules,
+        )
+
+    def _create_type(
+        self,
+        locations: Union[str, Path, gpd.GeoDataFrame],
+        stype: str,
+        required: dict,
+        merge: bool,
+        kwargs: dict,
+        barrel: dict = None,
+        **settings,
+    ) -> None:
+        """Shared part of the create methods for one structure type.
+
+        Checks, before any default is filled in, that every structure has
+        the required settings: ``required`` maps the name of a setting to
+        its argument value and the columns of the input that can hold it.
+        ``barrel`` holds the size arguments of a detailed culvert, of which
+        the required ones depend on the shape. Then :meth:`create` does the
+        work, with the type fixed.
+        """
+        code = _TYPE_CODES[stype]
+        gdf = self.data_catalog.get_geodataframe(
+            locations, geom=self.model.region, **kwargs
+        ).copy()
+
+        # The input cannot make this another type of structure
+        if "type" in gdf.columns:
+            other = gdf["type"].notna() & (gdf["type"] != code)
+            if other.any():
+                raise ValueError(
+                    f"The 'type' column of the input has other types than {code} "
+                    f"({stype}): {sorted(set(gdf.loc[other, 'type'].tolist()), key=str)}. "
+                    "Use create() for input with mixed types."
+                )
+        gdf["type"] = code
+
+        def missing(value, columns: tuple) -> pd.Series:
+            """Rows that have no value for a setting."""
+            if value is not None:
+                return pd.Series(False, index=gdf.index)
+            has = pd.Series(False, index=gdf.index)
+            for col in columns:
+                if col in gdf.columns:
+                    has |= gdf[col].notna()
+            return ~has
+
+        problems = []
+        for name, (value, columns) in required.items():
+            if missing(value, columns).any():
+                problems.append(name)
+        if barrel is not None:
+            shape = settings.get("shape") or "rectangular"
+            shapes = pd.Series(str(shape).lower(), index=gdf.index)
+            if "shape" in gdf.columns:
+                given = gdf["shape"].notna()
+                shapes[given] = gdf.loc[given, "shape"].astype(str).str.lower()
+            circular = shapes == "circular"
+            for name, rows in (
+                ("width", ~circular),
+                ("height", ~circular),
+                ("diameter", circular),
+            ):
+                if (missing(barrel[name], (name,)) & rows).any():
+                    problems.append(name)
+        if problems:
+            raise ValueError(
+                f"drainage_structures.create_{stype}: no value for "
+                + ", ".join(f"'{p}'" for p in problems)
+                + ". Give it as argument, or for every structure in a column "
+                "of the input."
+            )
+
+        self.create(
+            gdf,
+            stype=stype,
+            merge=merge,
+            **{k: v for k, v in settings.items() if v is not None},
+        )
 
     def delete(
         self,
@@ -1081,3 +1422,98 @@ class SfincsDrainageStructures(ModelComponent):
         """Clean GeoDataFrame with drainage structures."""
         self._data = gpd.GeoDataFrame()
         self.model.config.set("drnfile", None)
+
+
+# ----- helpers ----------------------------------------------------------
+
+
+def _is_toml(filename: Path) -> bool:
+    """Whether a drainage structures file is in the TOML format.
+
+    As SFINCS does: a file that parses as TOML and has a ``src_structure``
+    key is the TOML format, anything else the legacy fixed-column format.
+    """
+    try:
+        with open(filename, "rb") as f:
+            doc = tomllib.load(f)
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        return False
+    return isinstance(doc, dict) and "src_structure" in doc
+
+
+def _toml_name(name: str) -> str:
+    """File name of the TOML file next to a legacy file name.
+
+    As SFINCS does when it converts a legacy file: ``sfincs.drn`` becomes
+    ``sfincs.toml.drn``; a name without ``.drn`` gets ``.toml`` appended.
+    """
+    if name.lower().endswith(_TOML_SUFFIX):
+        return name
+    if name.lower().endswith(".drn"):
+        return name[:-4] + _TOML_SUFFIX
+    return name + ".toml"
+
+
+def _legacy_gate_rules(par4: float, par5: float, timed: bool) -> list:
+    """Rules of a gate of the legacy file, as SFINCS converts them.
+
+    A gate of legacy type 4 is open while the water level ``z1`` is between
+    ``par4`` (zmin) and ``par5`` (zmax), and closes outside that window. A
+    gate of legacy type 5 (``timed``) is closed from time ``par4`` to
+    ``par5`` (s since the reference time) and open otherwise.
+    """
+    if timed:
+        return [
+            {"operation": "open", "when": f"t<{par4} | t>={par5}"},
+            {"operation": "close", "when": f"t>={par4} & t<{par5}"},
+        ]
+    return [
+        {"operation": "open", "when": f"z1>{par4} & z1<{par5}"},
+        {"operation": "close", "when": f"z1<{par4} | z1>{par5}"},
+    ]
+
+
+def _apply_legacy_columns(gdf: gpd.GeoDataFrame, source: gpd.GeoDataFrame) -> None:
+    """Copy per-structure values given in the former column names into ``gdf``.
+
+    ``source`` has the same rows as ``gdf``. Its ``discharge`` column (an alias
+    of ``par1``) and ``par1`` .. ``par6`` columns are read as in the legacy
+    fixed-column file: the pump discharge; the flow coefficient of a simple
+    culvert; and for a gate the width, sill elevation, Manning's n, the water
+    level window in which it is open (``par4``, ``par5``) and the closing time.
+    Missing values are left alone.
+    """
+
+    def value(idx, column):
+        if column == "par1" and "par1" not in source.columns:
+            column = "discharge"
+        if column not in source.columns:
+            return None
+        v = source[column].iloc[idx]
+        return None if pd.isna(v) else float(v)
+
+    for idx in range(len(gdf)):
+        t = int(gdf.at[idx, "type"])
+        par1 = value(idx, "par1")
+        if t == 1:
+            if par1 is not None:
+                gdf.at[idx, "q"] = par1
+        elif t == 2:
+            if par1 is not None:
+                gdf.at[idx, "flow_coef"] = par1
+        elif t == 4:
+            for column, name in (
+                ("par1", "width"),
+                ("par2", "sill_elevation"),
+                ("par3", "mannings_n"),
+            ):
+                v = value(idx, column)
+                if v is not None:
+                    gdf.at[idx, name] = v
+            zmin, zmax = value(idx, "par4"), value(idx, "par5")
+            if zmin is not None and zmax is not None:
+                gdf.at[idx, "rules"] = _legacy_gate_rules(zmin, zmax, timed=False)
+            closing = value(idx, "par6")
+            if closing is not None:
+                gdf.at[idx, "closing_duration"] = closing
+                gdf.at[idx, "opening_duration"] = closing
