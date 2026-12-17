@@ -661,11 +661,20 @@ class SfincsDrainageStructures(ModelComponent):
             stored = row.get("rules")
             rules: list[dict] = []
             if isinstance(stored, list):
-                for r in stored:
+                for j, r in enumerate(stored):
                     op = str(r.get("operation", "")).lower().strip()
                     when = str(r.get("when", "") or "").strip()
-                    if op in _RULE_OPERATIONS and when:
-                        rules.append({"operation": op, "when": when})
+                    if op not in _RULE_OPERATIONS or not when:
+                        logger.warning(
+                            "Skipping invalid rule %d of drainage structure %r "
+                            "(operation=%r, when=%r)",
+                            j + 1,
+                            name,
+                            op,
+                            when,
+                        )
+                        continue
+                    rules.append({"operation": op, "when": when})
             if rules:
                 entry["rule"] = rules
 
