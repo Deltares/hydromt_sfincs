@@ -29,6 +29,7 @@ Fixed
 - ``SfincsQuadtreeInitialConditions.create`` failed with its default ``reproj_method='average'``, which xugrid does not accept; the default is now ``'mean'``. (#451)
 - Fixed temporal clip of spatially varying meteo data to retain data needed to cover the full simulation period. (#452)
 - ``create_index_cog`` now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs. (#465)
+- Use ``matplotlib-base`` for the docs and examples environments to avoid installing the unnecessary Qt backend. (#469)
 - ``merge_multi_dataarrays`` now applies ``zmin`` and ``zmax`` before adding the ``offset``, fixing incorrect results when both are used. (#470)
 
 Deprecated

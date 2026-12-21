@@ -9,6 +9,7 @@ on:
       - examples/**
       - hydromt_sfincs/**
       - pyproject.toml
+      - make_env.py
       - .github/workflows/docs.yml
   release:
     types: [published]
@@ -19,6 +20,7 @@ on:
       - examples/**
       - hydromt_sfincs/**
       - pyproject.toml
+      - make_env.py
       - .github/workflows/docs.yml
 
 permissions:
