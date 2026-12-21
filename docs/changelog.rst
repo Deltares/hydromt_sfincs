@@ -8,11 +8,13 @@ Distinction is made between new methods (Added), changes to existing methods (Ch
 The format is based on `Keep a Changelog`_, and this project adheres to
 `Semantic Versioning`_.
 
-Unreleased
-==========
+v2.0.1 (Unreleased)
+===================
 
 Added
 -----
+- ``SfincsUrbanDrainageAreas`` (``model.urban_drainage_areas``): urban drainage zones of SFINCS v2026.02 (``urbfile``). Each zone is a polygon of type ``piped_drainage`` or ``injection_well`` with its settings (outfall, design precipitation or maximum outfall rate, injection rate, ...). Read and written as a TOML ``sfincs.urb`` file with the zone polygons in ``.pol`` files. ``create_piped_drainage`` and ``create_injection_well`` build zones from polygons with the settings as arguments; ``create`` takes a polygon dataset with a ``type`` column. Adds ``tomli_w`` as a dependency for writing TOML.
+- ``hydromt_sfincs.xmi`` with ``SfincsXmi``, a wrapper around ``xmipy.XmiWrapper`` to run SFINCS through its shared library (including bed level updates and external fluxes during a run). It needs the optional dependency ``xmipy`` (``pip install hydromt_sfincs[xmi]``).
 - ``SfincsSubgridTable.create`` and ``SfincsQuadtreeSubgridTable.create``: optional ``slope_tables`` (default ``False``). When on, the (netcdf) subgrid file also has the mean bed plane of each cell (``z_zmean``, ``z_dzbdx``, ``z_dzbdy``; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (``z_level_res``, ``z_volmax_res``), as used by slope-based flood mapping.
 
 Changed
@@ -22,9 +24,13 @@ Changed
 
 Fixed
 -----
-- Use ``matplotlib-base`` for the docs and examples environments to avoid installing the unnecessary Qt backend.
-- ``create_index_cog`` now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs.
-- ``SfincsQuadtreeInitialConditions.create`` failed with its default ``reproj_method='average'``, which xugrid does not accept; the default is now ``'mean'``.
+- Use underscores in default point names ("Point_001") since kernel crashes on spaces. (#439)
+- Preserve (relative) paths set for the mskfile variable. (#446)
+- ``SfincsQuadtreeInitialConditions.create`` failed with its default ``reproj_method='average'``, which xugrid does not accept; the default is now ``'mean'``. (#451)
+- Fixed temporal clip of spatially varying meteo data to retain data needed to cover the full simulation period. (#452)
+- ``create_index_cog`` now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs. (#465)
+- Use ``matplotlib-base`` for the docs and examples environments to avoid installing the unnecessary Qt backend. (#469)
+- ``merge_multi_dataarrays`` now applies ``zmin`` and ``zmax`` before adding the ``offset``, fixing incorrect results when both are used. (#470)
 
 Deprecated
 ----------
