@@ -556,6 +556,13 @@
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.read.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.read</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.write.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.write</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.create.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.forcing.SfincsWaterLevel.html">hydromt_sfincs.components.forcing.SfincsWaterLevel</a></li>
@@ -741,9 +748,9 @@ second dataset to convert the vertical datum before merging.</p>
 <li><p><strong>da2</strong> (<code class="xref py py-class docutils literal notranslate"><span class="pre">xr.DataArray</span></code>) – Data arrays to be merged.</p></li>
 <li><p><strong>offset</strong> (<code class="xref py py-class docutils literal notranslate"><span class="pre">xr.DataArray</span></code>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a>, <em>optional</em>) – Dataset with spatially varying offset or float with uniform offset</p></li>
 <li><p><strong>min_valid</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a>, <em>optional</em>) – Range of valid values for da2 -  only valid cells are not merged.
-Note: applied after offset!</p></li>
+Note: applied before offset, i.e. in the dataset’s own vertical datum!</p></li>
 <li><p><strong>max_valid</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a>, <em>optional</em>) – Range of valid values for da2 -  only valid cells are not merged.
-Note: applied after offset!</p></li>
+Note: applied before offset, i.e. in the dataset’s own vertical datum!</p></li>
 <li><p><strong>gdf_valid</strong> (<code class="xref py py-class docutils literal notranslate"><span class="pre">gpd.GeoDataFrame</span></code>, <em>optional</em>) – Geometry of the valid region for da2</p></li>
 <li><p><strong>buffer_cells</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code></a>, <em>optional</em>) – Buffer (number of cells) around valid cells in da1 (if <cite>merge_method=’first’</cite>)
 or da2 (if <cite>merge_method=’last’</cite>) where values are interpolated

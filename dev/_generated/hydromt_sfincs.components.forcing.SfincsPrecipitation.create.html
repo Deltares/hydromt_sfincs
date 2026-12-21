@@ -556,6 +556,13 @@
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.read.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.read</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.write.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.write</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.create.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well</a></li>
 </ul>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.forcing.SfincsWaterLevel.html">hydromt_sfincs.components.forcing.SfincsWaterLevel</a></li>
@@ -742,6 +749,8 @@ This will be converted to a rate (mm/hr) if <code class="docutils literal notran
 the domain-wide mean. If <code class="docutils literal notranslate"><span class="pre">aggregate=False</span></code>, distributed precipitation is applied
 using a NetCDF file. In that case, data is reprojected to the model CRS (and to
 <code class="docutils literal notranslate"><span class="pre">dst_res</span></code> if provided).</p>
+<p>Time selection retains the nearest available samples at or outside the
+model start and end times.</p>
 <p>One of the following model layers will be added:</p>
 <ul class="simple">
 <li><p><strong>netamprfile</strong>: for distributed precipitation rate [mm/hr].</p></li>

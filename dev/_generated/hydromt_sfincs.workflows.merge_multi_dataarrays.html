@@ -556,6 +556,13 @@
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.read.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.read</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.write.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.write</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.create.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.forcing.SfincsWaterLevel.html">hydromt_sfincs.components.forcing.SfincsWaterLevel</a></li>
@@ -747,7 +754,7 @@ Possible merge arguments are:</p>
 </li>
 <li><dl class="simple">
 <dt>zmin, zmax<span class="classifier">float, optional</span></dt><dd><p>Range of valid elevations for da2 -  only valid cells are not merged.
-Note: applied after offset!</p>
+Note: applied before offset, i.e. in the dataset’s own vertical datum!</p>
 </dd>
 </dl>
 </li>

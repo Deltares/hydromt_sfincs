@@ -1247,14 +1247,14 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">geodataset</span><span class="p">,</span>
                 <span class="n">geom</span><span class="o">=</span><span class="n">region</span><span class="p">,</span>
                 <span class="n">variables</span><span class="o">=</span><span class="p">[</span><span class="s2">"discharge"</span><span class="p">],</span>
-                <span class="n">time_range</span><span class="o">=</span><span class="p">(</span><span class="n">tstart</span><span class="p">,</span> <span class="n">tstop</span><span class="p">),</span>
+                <span class="n">time_range</span><span class="o">=</span><span class="p">{</span><span class="s2">"start"</span><span class="p">:</span> <span class="n">tstart</span><span class="p">,</span> <span class="s2">"end"</span><span class="p">:</span> <span class="n">tstop</span><span class="p">,</span> <span class="s2">"inclusive"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
             <span class="p">)</span>
             <span class="n">df_ts</span> <span class="o">=</span> <span class="n">da</span><span class="o">.</span><span class="n">transpose</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">da</span><span class="o">.</span><span class="n">vector</span><span class="o">.</span><span class="n">index_dim</span><span class="p">)</span><span class="o">.</span><span class="n">to_pandas</span><span class="p">()</span>
             <span class="n">gdf_locs</span> <span class="o">=</span> <span class="n">da</span><span class="o">.</span><span class="n">vector</span><span class="o">.</span><span class="n">to_gdf</span><span class="p">()</span>
         <span class="k">elif</span> <span class="n">timeseries</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">df_ts</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_catalog</span><span class="o">.</span><span class="n">get_dataframe</span><span class="p">(</span>
                 <span class="n">timeseries</span><span class="p">,</span>
-                <span class="n">time_range</span><span class="o">=</span><span class="p">(</span><span class="n">tstart</span><span class="p">,</span> <span class="n">tstop</span><span class="p">),</span>
+                <span class="n">time_range</span><span class="o">=</span><span class="p">{</span><span class="s2">"start"</span><span class="p">:</span> <span class="n">tstart</span><span class="p">,</span> <span class="s2">"end"</span><span class="p">:</span> <span class="n">tstop</span><span class="p">,</span> <span class="s2">"inclusive"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
                 <span class="n">source_kwargs</span><span class="o">=</span><span class="p">{</span>
                     <span class="s2">"driver"</span><span class="p">:</span> <span class="p">{</span>
                         <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"pandas"</span><span class="p">,</span>
@@ -1348,6 +1348,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        --------</span>
 <span class="sd">        setup_river_inflow</span>
 <span class="sd">        """</span>
+        <span class="n">tstart</span><span class="p">,</span> <span class="n">tstop</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">get_model_time</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">locations</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">gdf</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_catalog</span><span class="o">.</span><span class="n">get_geodataframe</span><span class="p">(</span>
                 <span class="n">locations</span><span class="p">,</span> <span class="n">geom</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">region</span><span class="p">,</span> <span class="n">assert_gtype</span><span class="o">=</span><span class="s2">"Point"</span>
@@ -1364,7 +1365,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">discharge</span><span class="p">,</span>
             <span class="n">bbox</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">bbox</span><span class="p">,</span>
             <span class="n">buffer</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-            <span class="n">time_range</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">get_model_time</span><span class="p">(),</span>  <span class="c1"># model time</span>
+            <span class="n">time_range</span><span class="o">=</span><span class="p">{</span><span class="s2">"start"</span><span class="p">:</span> <span class="n">tstart</span><span class="p">,</span> <span class="s2">"end"</span><span class="p">:</span> <span class="n">tstop</span><span class="p">,</span> <span class="s2">"inclusive"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>  <span class="c1"># model time</span>
             <span class="n">variables</span><span class="o">=</span><span class="p">[</span><span class="s2">"discharge"</span><span class="p">],</span>
             <span class="n">single_var_as_array</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
         <span class="p">)</span>

@@ -1113,6 +1113,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        using a NetCDF file. In that case, data is reprojected to the model CRS (and to</span>
 <span class="sd">        ``dst_res`` if provided).</span>
 
+<span class="sd">        Time selection retains the nearest available samples at or outside the</span>
+<span class="sd">        model start and end times.</span>
+
 <span class="sd">        One of the following model layers will be added:</span>
 
 <span class="sd">        * **netamprfile**: for distributed precipitation rate [mm/hr].</span>
@@ -1151,12 +1154,13 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            aggregation is used, if False (default) the data is not aggregated and</span>
 <span class="sd">            spatially distributed precipitation is returned.</span>
 <span class="sd">        """</span>
-        <span class="c1"># get data for model domain and config time range</span>
+        <span class="c1"># Retain samples bracketing the model period.</span>
+        <span class="n">tstart</span><span class="p">,</span> <span class="n">tstop</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">get_model_time</span><span class="p">()</span>
         <span class="n">precip</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_catalog</span><span class="o">.</span><span class="n">get_rasterdataset</span><span class="p">(</span>
             <span class="n">precip</span><span class="p">,</span>
             <span class="n">bbox</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">bbox</span><span class="p">,</span>
             <span class="n">buffer</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-            <span class="n">time_range</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">get_model_time</span><span class="p">(),</span>
+            <span class="n">time_range</span><span class="o">=</span><span class="p">{</span><span class="s2">"start"</span><span class="p">:</span> <span class="n">tstart</span><span class="p">,</span> <span class="s2">"end"</span><span class="p">:</span> <span class="n">tstop</span><span class="p">,</span> <span class="s2">"inclusive"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
             <span class="n">variables</span><span class="o">=</span><span class="p">[</span><span class="s2">"precip"</span><span class="p">],</span>
         <span class="p">)</span>
 
@@ -1213,7 +1217,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">meth</span> <span class="o">=</span> <span class="n">kwargs0</span><span class="p">[</span><span class="s2">"method"</span><span class="p">]</span>
             <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Resample precip using </span><span class="si">{</span><span class="n">meth</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
             <span class="n">precip_out</span> <span class="o">=</span> <span class="n">precip</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">reproject</span><span class="p">(</span>
-                <span class="n">dst_crs</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="n">dst_res</span><span class="o">=</span><span class="n">dst_res</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span>
+                <span class="n">dst_crs</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="n">dst_res</span><span class="o">=</span><span class="n">dst_res</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs0</span>
             <span class="p">)</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 
             <span class="n">precip_out</span> <span class="o">=</span> <span class="n">precip_out</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="s2">"precip_2d"</span><span class="p">)</span>
@@ -1252,6 +1256,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            and location IDs in the first row,</span>
 <span class="sd">            see :py:meth:`hydromt.open_timeseries_from_table`, for details.</span>
 <span class="sd">            Note: tabulated timeseries files cannot yet be set through the data_catalog yml file.</span>
+<span class="sd">            The nearest available samples at or outside the model start and</span>
+<span class="sd">            end times are retained.</span>
 <span class="sd">        magnitude: float</span>
 <span class="sd">            Precipitation magnitude [mm/hr] to use if no timeseries is provided.</span>
 <span class="sd">        """</span>
@@ -1259,7 +1265,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">timeseries</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">df_ts</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_catalog</span><span class="o">.</span><span class="n">get_dataframe</span><span class="p">(</span>
                 <span class="n">timeseries</span><span class="p">,</span>
-                <span class="n">time_range</span><span class="o">=</span><span class="p">(</span><span class="n">tstart</span><span class="p">,</span> <span class="n">tstop</span><span class="p">),</span>
+                <span class="n">time_range</span><span class="o">=</span><span class="p">{</span><span class="s2">"start"</span><span class="p">:</span> <span class="n">tstart</span><span class="p">,</span> <span class="s2">"end"</span><span class="p">:</span> <span class="n">tstop</span><span class="p">,</span> <span class="s2">"inclusive"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
                 <span class="n">source_kwargs</span><span class="o">=</span><span class="p">{</span>
                     <span class="s2">"driver"</span><span class="p">:</span> <span class="p">{</span>
                         <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"pandas"</span><span class="p">,</span>
@@ -1356,11 +1362,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            Standard atmospheric pressure (101325 Pa) is used if no value is given.</span>
 <span class="sd">        """</span>
         <span class="c1"># get data for model domain and config time range</span>
+        <span class="n">tstart</span><span class="p">,</span> <span class="n">tstop</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">get_model_time</span><span class="p">()</span>
         <span class="n">press</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_catalog</span><span class="o">.</span><span class="n">get_rasterdataset</span><span class="p">(</span>
             <span class="n">press</span><span class="p">,</span>
             <span class="n">bbox</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">bbox</span><span class="p">,</span>
             <span class="n">buffer</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-            <span class="n">time_range</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">get_model_time</span><span class="p">(),</span>
+            <span class="n">time_range</span><span class="o">=</span><span class="p">{</span><span class="s2">"start"</span><span class="p">:</span> <span class="n">tstart</span><span class="p">,</span> <span class="s2">"end"</span><span class="p">:</span> <span class="n">tstop</span><span class="p">,</span> <span class="s2">"inclusive"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
             <span class="n">variables</span><span class="o">=</span><span class="p">[</span><span class="s2">"press_msl"</span><span class="p">],</span>
         <span class="p">)</span>
 
@@ -1396,7 +1403,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">meth</span> <span class="o">=</span> <span class="n">kwargs0</span><span class="p">[</span><span class="s2">"method"</span><span class="p">]</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Resample pressure using </span><span class="si">{</span><span class="n">meth</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
         <span class="n">press_out</span> <span class="o">=</span> <span class="n">press</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">reproject</span><span class="p">(</span>
-            <span class="n">dst_crs</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="n">dst_res</span><span class="o">=</span><span class="n">dst_res</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span>
+            <span class="n">dst_crs</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="n">dst_res</span><span class="o">=</span><span class="n">dst_res</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs0</span>
         <span class="p">)</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="n">fill_value</span><span class="p">)</span>
 
         <span class="n">press_out</span> <span class="o">=</span> <span class="n">press_out</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="s2">"press_2d"</span><span class="p">)</span>
@@ -1470,11 +1477,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            output resolution (m), by default None and computed from source data.</span>
 <span class="sd">        """</span>
         <span class="c1"># get data for model domain and config time range</span>
+        <span class="n">tstart</span><span class="p">,</span> <span class="n">tstop</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">get_model_time</span><span class="p">()</span>
         <span class="n">wind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_catalog</span><span class="o">.</span><span class="n">get_rasterdataset</span><span class="p">(</span>
             <span class="n">wind</span><span class="p">,</span>
             <span class="n">bbox</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">bbox</span><span class="p">,</span>
             <span class="n">buffer</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-            <span class="n">time_range</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">get_model_time</span><span class="p">(),</span>
+            <span class="n">time_range</span><span class="o">=</span><span class="p">{</span><span class="s2">"start"</span><span class="p">:</span> <span class="n">tstart</span><span class="p">,</span> <span class="s2">"end"</span><span class="p">:</span> <span class="n">tstop</span><span class="p">,</span> <span class="s2">"inclusive"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
             <span class="n">variables</span><span class="o">=</span><span class="p">[</span><span class="s2">"wind10_u"</span><span class="p">,</span> <span class="s2">"wind10_v"</span><span class="p">],</span>
         <span class="p">)</span>
 
@@ -1511,7 +1519,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Resample wind using </span><span class="si">{</span><span class="n">meth</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
 
         <span class="n">wind_out</span> <span class="o">=</span> <span class="n">wind</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">reproject</span><span class="p">(</span>
-            <span class="n">dst_crs</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="n">dst_res</span><span class="o">=</span><span class="n">dst_res</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span>
+            <span class="n">dst_crs</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">crs</span><span class="p">,</span> <span class="n">dst_res</span><span class="o">=</span><span class="n">dst_res</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs0</span>
         <span class="p">)</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 
         <span class="c1"># rename dimensions to match SFINCS conventions (always x and y)</span>
@@ -1557,7 +1565,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">timeseries</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">df_ts</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data_catalog</span><span class="o">.</span><span class="n">get_dataframe</span><span class="p">(</span>
                 <span class="n">timeseries</span><span class="p">,</span>
-                <span class="n">time_range</span><span class="o">=</span><span class="p">(</span><span class="n">tstart</span><span class="p">,</span> <span class="n">tstop</span><span class="p">),</span>
+                <span class="n">time_range</span><span class="o">=</span><span class="p">{</span><span class="s2">"start"</span><span class="p">:</span> <span class="n">tstart</span><span class="p">,</span> <span class="s2">"end"</span><span class="p">:</span> <span class="n">tstop</span><span class="p">,</span> <span class="s2">"inclusive"</span><span class="p">:</span> <span class="kc">True</span><span class="p">},</span>
                 <span class="n">source_kwargs</span><span class="o">=</span><span class="p">{</span>
                     <span class="s2">"driver"</span><span class="p">:</span> <span class="p">{</span>
                         <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"pandas"</span><span class="p">,</span>

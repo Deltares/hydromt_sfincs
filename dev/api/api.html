@@ -556,6 +556,13 @@
 <li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsDrainageStructures.read.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.read</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsDrainageStructures.write.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.write</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsDrainageStructures.create.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="../_generated/hydromt_sfincs.components.forcing.SfincsWaterLevel.html">hydromt_sfincs.components.forcing.SfincsWaterLevel</a></li>
@@ -1283,6 +1290,27 @@ managed separately by its subgrid component.</p>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsDrainageStructures.create.html#hydromt_sfincs.components.geometries.SfincsDrainageStructures.create" title="hydromt_sfincs.components.geometries.SfincsDrainageStructures.create"><code class="xref py py-obj docutils literal notranslate"><span class="pre">components.geometries.SfincsDrainageStructures.create</span></code></a>(...)</p></td>
 <td><p>Create drainage structures such as pumps, culverts, valves, or gates (old name: setup_drainage_structures).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.html#hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas" title="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas"><code class="xref py py-obj docutils literal notranslate"><span class="pre">components.geometries.SfincsUrbanDrainageAreas</span></code></a>(model)</p></td>
+<td><p>SFINCS urban-drainage-area component.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data.html#hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data" title="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data"><code class="xref py py-obj docutils literal notranslate"><span class="pre">components.geometries.SfincsUrbanDrainageAreas.data</span></code></a></p></td>
+<td><p>Urban drainage areas as a GeoDataFrame (one polygon per row).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read.html#hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read" title="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read"><code class="xref py py-obj docutils literal notranslate"><span class="pre">components.geometries.SfincsUrbanDrainageAreas.read</span></code></a>([...])</p></td>
+<td><p>Read a SFINCS <code class="docutils literal notranslate"><span class="pre">*.urb</span></code> TOML file and its referenced <code class="docutils literal notranslate"><span class="pre">.pol</span></code> polygons.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write.html#hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write" title="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write"><code class="xref py py-obj docutils literal notranslate"><span class="pre">components.geometries.SfincsUrbanDrainageAreas.write</span></code></a>([...])</p></td>
+<td><p>Write the <code class="docutils literal notranslate"><span class="pre">sfincs.urb</span></code> TOML file and its <code class="docutils literal notranslate"><span class="pre">.pol</span></code> polygon files.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create.html#hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create" title="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create"><code class="xref py py-obj docutils literal notranslate"><span class="pre">components.geometries.SfincsUrbanDrainageAreas.create</span></code></a>(...)</p></td>
+<td><p>Create urban drainage areas of mixed types from a polygon source.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage.html#hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage" title="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage"><code class="xref py py-obj docutils literal notranslate"><span class="pre">components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage</span></code></a>(...)</p></td>
+<td><p>Create piped drainage areas from polygons.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../_generated/hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well.html#hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well" title="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well"><code class="xref py py-obj docutils literal notranslate"><span class="pre">components.geometries.SfincsUrbanDrainageAreas.create_injection_well</span></code></a>(...)</p></td>
+<td><p>Create injection well areas from polygons.</p></td>
 </tr>
 </tbody>
 </table>

@@ -457,11 +457,12 @@
 Distinction is made between new methods (Added), changes to existing methods (Changed), bugfixes (Fixed), deprecated methods (Deprecated) and removed methods (Removed).</p>
 <p>The format is based on <a class="reference external" href="https://keepachangelog.com/en/1.0.0/">Keep a Changelog</a>, and this project adheres to
 <a class="reference external" href="https://semver.org/spec/v2.0.0.html">Semantic Versioning</a>.</p>
-<section id="unreleased">
-<h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
+<section id="v2-0-1-unreleased">
+<h2>v2.0.1 (Unreleased)<a class="headerlink" href="#v2-0-1-unreleased" title="Link to this heading">#</a></h2>
 <section id="added">
 <h3>Added<a class="headerlink" href="#added" title="Link to this heading">#</a></h3>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">SfincsUrbanDrainageAreas</span></code> (<code class="docutils literal notranslate"><span class="pre">model.urban_drainage_areas</span></code>): urban drainage zones of SFINCS v2026.02 (<code class="docutils literal notranslate"><span class="pre">urbfile</span></code>). Each zone is a polygon of type <code class="docutils literal notranslate"><span class="pre">piped_drainage</span></code> or <code class="docutils literal notranslate"><span class="pre">injection_well</span></code> with its settings (outfall, design precipitation or maximum outfall rate, injection rate, …). Read and written as a TOML <code class="docutils literal notranslate"><span class="pre">sfincs.urb</span></code> file with the zone polygons in <code class="docutils literal notranslate"><span class="pre">.pol</span></code> files. <code class="docutils literal notranslate"><span class="pre">create_piped_drainage</span></code> and <code class="docutils literal notranslate"><span class="pre">create_injection_well</span></code> build zones from polygons with the settings as arguments; <code class="docutils literal notranslate"><span class="pre">create</span></code> takes a polygon dataset with a <code class="docutils literal notranslate"><span class="pre">type</span></code> column. Adds <code class="docutils literal notranslate"><span class="pre">tomli_w</span></code> as a dependency for writing TOML.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">hydromt_sfincs.xmi</span></code> with <code class="docutils literal notranslate"><span class="pre">SfincsXmi</span></code>, a wrapper around <code class="docutils literal notranslate"><span class="pre">xmipy.XmiWrapper</span></code> to run SFINCS through its shared library (including bed level updates and external fluxes during a run). It needs the optional dependency <code class="docutils literal notranslate"><span class="pre">xmipy</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">hydromt_sfincs[xmi]</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">SfincsSubgridTable.create</span></code> and <code class="docutils literal notranslate"><span class="pre">SfincsQuadtreeSubgridTable.create</span></code>: optional <code class="docutils literal notranslate"><span class="pre">slope_tables</span></code> (default <code class="docutils literal notranslate"><span class="pre">False</span></code>). When on, the (netcdf) subgrid file also has the mean bed plane of each cell (<code class="docutils literal notranslate"><span class="pre">z_zmean</span></code>, <code class="docutils literal notranslate"><span class="pre">z_dzbdx</span></code>, <code class="docutils literal notranslate"><span class="pre">z_dzbdy</span></code>; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (<code class="docutils literal notranslate"><span class="pre">z_level_res</span></code>, <code class="docutils literal notranslate"><span class="pre">z_volmax_res</span></code>), as used by slope-based flood mapping.</p></li>
 </ul>
@@ -476,8 +477,13 @@ Distinction is made between new methods (Added), changes to existing methods (Ch
 <section id="fixed">
 <h3>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">#</a></h3>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">create_index_cog</span></code> now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">SfincsQuadtreeInitialConditions.create</span></code> failed with its default <code class="docutils literal notranslate"><span class="pre">reproj_method='average'</span></code>, which xugrid does not accept; the default is now <code class="docutils literal notranslate"><span class="pre">'mean'</span></code>.</p></li>
+<li><p>Use underscores in default point names (“Point_001”) since kernel crashes on spaces. (#439)</p></li>
+<li><p>Preserve (relative) paths set for the mskfile variable. (#446)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">SfincsQuadtreeInitialConditions.create</span></code> failed with its default <code class="docutils literal notranslate"><span class="pre">reproj_method='average'</span></code>, which xugrid does not accept; the default is now <code class="docutils literal notranslate"><span class="pre">'mean'</span></code>. (#451)</p></li>
+<li><p>Fixed temporal clip of spatially varying meteo data to retain data needed to cover the full simulation period. (#452)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">create_index_cog</span></code> now uses the full topobathy affine transform, fixing incorrect cell indices for rotated or sheared DEMs. (#465)</p></li>
+<li><p>Use <code class="docutils literal notranslate"><span class="pre">matplotlib-base</span></code> for the docs and examples environments to avoid installing the unnecessary Qt backend. (#469)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">merge_multi_dataarrays</span></code> now applies <code class="docutils literal notranslate"><span class="pre">zmin</span></code> and <code class="docutils literal notranslate"><span class="pre">zmax</span></code> before adding the <code class="docutils literal notranslate"><span class="pre">offset</span></code>, fixing incorrect results when both are used. (#470)</p></li>
 </ul>
 </section>
 <section id="deprecated">
@@ -1128,7 +1134,7 @@ The model domain is also determined on-the-fly, thus it is not required to run s
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unreleased">Unreleased</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#v2-0-1-unreleased">v2.0.1 (Unreleased)</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#added">Added</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#changed">Changed</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fixed">Fixed</a></li>

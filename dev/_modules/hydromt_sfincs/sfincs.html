@@ -857,6 +857,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">SfincsObservationPoints</span><span class="p">,</span>
     <span class="n">SfincsRunupGauges</span><span class="p">,</span>
     <span class="n">SfincsThinDams</span><span class="p">,</span>
+    <span class="n">SfincsUrbanDrainageAreas</span><span class="p">,</span>
     <span class="n">SfincsWaveMakers</span><span class="p">,</span>
     <span class="n">SfincsWeirs</span><span class="p">,</span>
 <span class="p">)</span>
@@ -918,6 +919,7 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"weirs"</span><span class="p">:</span> <span class="n">SfincsWeirs</span><span class="p">,</span>
         <span class="s2">"wave_makers"</span><span class="p">:</span> <span class="n">SfincsWaveMakers</span><span class="p">,</span>
         <span class="s2">"drainage_structures"</span><span class="p">:</span> <span class="n">SfincsDrainageStructures</span><span class="p">,</span>
+        <span class="s2">"urban_drainage_areas"</span><span class="p">:</span> <span class="n">SfincsUrbanDrainageAreas</span><span class="p">,</span>
     <span class="p">}</span>
     <span class="n">_FORCING_COMPONENTS</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"rivers"</span><span class="p">:</span> <span class="n">SfincsRivers</span><span class="p">,</span>
@@ -1900,6 +1902,11 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">drainage_structures</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SfincsDrainageStructures</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Instance of :py:class:`~hydromt_sfincs.components.geometries.drainage_structures.SfincsDrainageStructures`."""</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">components</span><span class="p">[</span><span class="s2">"drainage_structures"</span><span class="p">]</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">urban_drainage_areas</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SfincsUrbanDrainageAreas</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Instance of :py:class:`~hydromt_sfincs.components.geometries.urban_drainage_areas.SfincsUrbanDrainageAreas`."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">components</span><span class="p">[</span><span class="s2">"urban_drainage_areas"</span><span class="p">]</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">rivers</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SfincsRivers</span><span class="p">:</span>

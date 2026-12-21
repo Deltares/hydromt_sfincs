@@ -835,7 +835,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            Dataset with spatially varying offset or float with uniform offset</span>
 <span class="sd">        * zmin, zmax : float, optional</span>
 <span class="sd">            Range of valid elevations for da2 -  only valid cells are not merged.</span>
-<span class="sd">            Note: applied after offset!</span>
+<span class="sd">            Note: applied before offset, i.e. in the dataset's own vertical datum!</span>
 <span class="sd">        * gdf_valid: gpd.GeoDataFrame, optional</span>
 <span class="sd">            Geometry of the valid region for da2</span>
 <span class="sd">    da_like : xr.Dataarray, optional</span>
@@ -1014,7 +1014,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        Dataset with spatially varying offset or float with uniform offset</span>
 <span class="sd">    min_valid, max_valid : float, optional</span>
 <span class="sd">        Range of valid values for da2 -  only valid cells are not merged.</span>
-<span class="sd">        Note: applied after offset!</span>
+<span class="sd">        Note: applied before offset, i.e. in the dataset's own vertical datum!</span>
 <span class="sd">    gdf_valid: gpd.GeoDataFrame, optional</span>
 <span class="sd">        Geometry of the valid region for da2</span>
 <span class="sd">    buffer_cells: int, optional</span>
@@ -1125,7 +1125,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            Dataset with spatially varying offset or float with uniform offset</span>
 <span class="sd">        * zmin, zmax : float, optional</span>
 <span class="sd">            Range of valid elevations for da2 -  only valid cells are not merged.</span>
-<span class="sd">            Note: applied after offset!</span>
+<span class="sd">            Note: applied before offset, i.e. in the dataset's own vertical datum!</span>
 <span class="sd">        * gdf_valid: gpd.GeoDataFrame, optional</span>
 <span class="sd">            Geometry of the valid region for da2</span>
 <span class="sd">    mesh2d: xu.Ugrid2d</span>
@@ -1252,6 +1252,14 @@ window.runMermaid = runMermaid;</script>
     <span class="n">gdf_valid</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
     <span class="n">reproj_method</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"bilinear"</span><span class="p">,</span>
 <span class="p">):</span>
+    <span class="c1"># mask invalid values before merging; zmin/zmax are compared against the</span>
+    <span class="c1"># dataset's own vertical datum, i.e. before the offset is applied</span>
+    <span class="k">if</span> <span class="n">min_valid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">da</span> <span class="o">=</span> <span class="n">da</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">da</span> <span class="o">&gt;=</span> <span class="n">min_valid</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">max_valid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">da</span> <span class="o">=</span> <span class="n">da</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">da</span> <span class="o">&lt;=</span> <span class="n">max_valid</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">gdf_valid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">da</span> <span class="o">=</span> <span class="n">da</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">da</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">geometry_mask</span><span class="p">(</span><span class="n">gdf_valid</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
     <span class="c1">## add offset</span>
     <span class="k">if</span> <span class="n">offset</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">offset</span><span class="p">,</span> <span class="n">xr</span><span class="o">.</span><span class="n">DataArray</span><span class="p">):</span>
@@ -1261,13 +1269,6 @@ window.runMermaid = runMermaid;</script>
                 <span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
             <span class="p">)</span>
         <span class="n">da</span> <span class="o">=</span> <span class="n">da</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">da</span><span class="p">),</span> <span class="n">da</span> <span class="o">+</span> <span class="n">offset</span><span class="p">)</span>
-    <span class="c1"># mask invalid values before merging</span>
-    <span class="k">if</span> <span class="n">min_valid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">da</span> <span class="o">=</span> <span class="n">da</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">da</span> <span class="o">&gt;=</span> <span class="n">min_valid</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">max_valid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">da</span> <span class="o">=</span> <span class="n">da</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">da</span> <span class="o">&lt;=</span> <span class="n">max_valid</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">gdf_valid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">da</span> <span class="o">=</span> <span class="n">da</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">da</span><span class="o">.</span><span class="n">raster</span><span class="o">.</span><span class="n">geometry_mask</span><span class="p">(</span><span class="n">gdf_valid</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">da</span>
 </pre></div>
 

@@ -556,6 +556,13 @@
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.read.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.read</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.write.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.write</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsDrainageStructures.create.html">hydromt_sfincs.components.geometries.SfincsDrainageStructures.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.read</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.write</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well.html">hydromt_sfincs.components.geometries.SfincsUrbanDrainageAreas.create_injection_well</a></li>
 </ul>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="hydromt_sfincs.components.forcing.SfincsWaterLevel.html">hydromt_sfincs.components.forcing.SfincsWaterLevel</a></li>
@@ -738,7 +745,9 @@
 <li><p><strong>timeseries</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <code class="xref py py-class docutils literal notranslate"><span class="pre">Path</span></code>) – Path to tabulated timeseries csv file with time index in first column
 and location IDs in the first row,
 see <code class="xref py py-meth docutils literal notranslate"><span class="pre">hydromt.open_timeseries_from_table()</span></code>, for details.
-Note: tabulated timeseries files cannot yet be set through the data_catalog yml file.</p></li>
+Note: tabulated timeseries files cannot yet be set through the data_catalog yml file.
+The nearest available samples at or outside the model start and
+end times are retained.</p></li>
 <li><p><strong>magnitude</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">float</span></code></a>) – Precipitation magnitude [mm/hr] to use if no timeseries is provided.</p></li>
 </ul>
 </dd>
