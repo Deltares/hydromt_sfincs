@@ -8,14 +8,15 @@ Distinction is made between new methods (Added), changes to existing methods (Ch
 The format is based on `Keep a Changelog`_, and this project adheres to
 `Semantic Versioning`_.
 
-v2.0.1 (Unreleased)
+v2.0.1 (22-12-2026)
 ===================
 
 .. warning::
 
    Subgrid configurations using non-default options may need updating:
    ``weight_option="mean"`` is now ``"min-mean"``, while ``"all"`` is
-   replaced by ``"mean"`` with a conveyance cap. ``q_table_option``.
+   replaced by ``"mean"`` with a conveyance cap. ``q_table_option`` is no
+   longer accepted by ``SfincsSubgridTable.create``.
    The default ``weight_option="min"`` is unchanged.
 
 Added
