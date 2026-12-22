@@ -29,6 +29,7 @@ Removed
 
 v2.0.1 (22-12-2026)
 ===================
+**HydroMT-SFINCS 2.0.1 builds on 2.0.0 with fixes for model setup, meteorological forcing and rotated grids. It also addsan XMI wrapper.**
 
 .. warning::
 
