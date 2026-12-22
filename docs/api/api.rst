@@ -282,13 +282,6 @@ Geometries
    components.geometries.SfincsDrainageStructures.read
    components.geometries.SfincsDrainageStructures.write
    components.geometries.SfincsDrainageStructures.create
-   components.geometries.SfincsUrbanDrainageAreas
-   components.geometries.SfincsUrbanDrainageAreas.data
-   components.geometries.SfincsUrbanDrainageAreas.read
-   components.geometries.SfincsUrbanDrainageAreas.write
-   components.geometries.SfincsUrbanDrainageAreas.create
-   components.geometries.SfincsUrbanDrainageAreas.create_piped_drainage
-   components.geometries.SfincsUrbanDrainageAreas.create_injection_well
 
 Forcing
 --------

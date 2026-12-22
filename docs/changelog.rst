@@ -11,9 +11,15 @@ The format is based on `Keep a Changelog`_, and this project adheres to
 v2.0.1 (Unreleased)
 ===================
 
+.. warning::
+
+   Subgrid configurations using non-default options may need updating:
+   ``weight_option="mean"`` is now ``"min-mean"``, while ``"all"`` is
+   replaced by ``"mean"`` with a conveyance cap. ``q_table_option``.
+   The default ``weight_option="min"`` is unchanged.
+
 Added
 -----
-- ``SfincsUrbanDrainageAreas`` (``model.urban_drainage_areas``): urban drainage zones of SFINCS v2026.02 (``urbfile``). Each zone is a polygon of type ``piped_drainage`` or ``injection_well`` with its settings (outfall, design precipitation or maximum outfall rate, injection rate, ...). Read and written as a TOML ``sfincs.urb`` file with the zone polygons in ``.pol`` files. ``create_piped_drainage`` and ``create_injection_well`` build zones from polygons with the settings as arguments; ``create`` takes a polygon dataset with a ``type`` column. Adds ``tomli_w`` as a dependency for writing TOML.
 - ``hydromt_sfincs.xmi`` with ``SfincsXmi``, a wrapper around ``xmipy.XmiWrapper`` to run SFINCS through its shared library (including bed level updates and external fluxes during a run). It needs the optional dependency ``xmipy`` (``pip install hydromt_sfincs[xmi]``).
 - ``SfincsSubgridTable.create`` and ``SfincsQuadtreeSubgridTable.create``: optional ``slope_tables`` (default ``False``). When on, the (netcdf) subgrid file also has the mean bed plane of each cell (``z_zmean``, ``z_dzbdx``, ``z_dzbdy``; slopes in true x and y, independent of the grid rotation) and a volume-level table on the residual elevation (``z_level_res``, ``z_volmax_res``), as used by slope-based flood mapping.
 

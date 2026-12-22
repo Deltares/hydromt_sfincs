@@ -12,13 +12,19 @@ The package version is defined by ``__version__`` in
 the release branch and tags for version ``2.0.0`` are
 ``release/v2.0.0``, ``v2.0.0-rc1``, and ``v2.0.0``.
 
+For maintenance releases, reuse the branch for the release series, such as
+``release/v2.0`` for 2.0.x. Select fixes from ``main`` rather than merging it
+wholesale when the branch intentionally excludes changes. Check whether each
+selected change depends on excluded functionality.
+
 Release candidate
 -----------------
 
 1. Merge the changes intended for the release into ``main`` through the usual
-   pull-request process. Merge ``main`` into the release branch
-   (for example, ``release/v2.0.0``) and run or check the CI tests there.
-   Create the release branch from ``main`` if it does not exist yet.
+   pull-request process. Bring the intended changes onto the release branch
+   and run or check the CI tests there. Create the release branch from ``main``
+   if it does not exist yet. For a maintenance branch that excludes changes,
+   select fixes individually instead of merging ``main`` wholesale.
 2. Set ``__version__`` in ``hydromt_sfincs/__init__.py`` to the next candidate
    version, such as ``2.0.0-rc4``. Update the top heading in
    ``docs/changelog.rst`` to match and ensure the candidate's changes are
@@ -41,8 +47,8 @@ Release candidate
    to PyPI. The documentation workflow also publishes the versioned candidate
    documentation, but does not change the ``latest`` or ``stable`` aliases.
 5. Test the candidate and make any required fixes on the release branch.
-   Merge those fixes into ``main`` as well, or merge the release branch back
-   into ``main`` after the final release.
+   Apply those fixes to ``main`` as well. If the release branch excludes
+   changes present on ``main``, do not merge it back wholesale.
 
 Final release
 -------------
@@ -98,9 +104,10 @@ Final release
    has advanced its target rather than writing through the existing symlink.
 5. This repository does not have HydroMT core's automated
    `record-release workflow <https://deltares.github.io/hydromt/latest/dev/core_dev/release.html>`_.
-   After the final release, create a pull request from the release branch back
-   into ``main`` and merge it with a regular merge so the released version and
-   any release-only fixes are preserved. Set ``__version__`` on ``main`` to
+   After the final release, transfer release-only fixes and release bookkeeping
+   to ``main``. If the release branch intentionally excludes changes present
+   on ``main``, select the changes individually instead of merging the branch
+   back, which could remove those changes. Set ``__version__`` on ``main`` to
    the next development version, using a ``.dev0`` suffix (for example,
    ``2.1.0.dev0``). Add a fresh unreleased section to the changelog with
    ``Added``, ``Changed``, ``Fixed``, ``Deprecated``, and ``Removed``
