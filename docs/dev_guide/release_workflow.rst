@@ -71,9 +71,9 @@ Final release
 4. Create a GitHub release from the final tag and publish it as a regular
    release, not a pre-release. This triggers the package upload to PyPI.
    The documentation workflow publishes the versioned documentation and
-   attempts to update the ``stable`` alias. It does not update the version
-   switcher. After the documentation build succeeds, add the new version to
-   the root ``switcher.json`` on the ``gh-pages`` branch. For example:
+   updates the ``stable`` symlink. It does not update the version switcher.
+   After the documentation build succeeds, add the new version to the root
+   ``switcher.json`` on the ``gh-pages`` branch. For example:
 
    .. code-block:: json
 
@@ -99,9 +99,7 @@ Final release
    protection prevents a direct push, make the change through a pull request.
    Check the versioned documentation, the switcher, and the ``stable`` alias;
    a successful Actions run alone does not confirm that the alias points to
-   the new release. The current deployment uses ``destination_dir: stable``.
-   When ``stable`` is a symlink on ``gh-pages``, verify that the deployment
-   has advanced its target rather than writing through the existing symlink.
+   the new release.
 5. This repository does not have HydroMT core's automated
    `record-release workflow <https://deltares.github.io/hydromt/latest/dev/core_dev/release.html>`_.
    After the final release, transfer release-only fixes and release bookkeeping

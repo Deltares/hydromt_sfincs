@@ -94,13 +94,32 @@ jobs:
           keep_files: false
           full_commit_message: Update latest documentation
 
-      - name: Deploy stable documentation
+      - name: Checkout published documentation
         if: ${{ github.event_name == 'release' && github.event.release.prerelease == false }}
-        uses: peaceiris/actions-gh-pages@v4.0.0
+        uses: actions/checkout@v5
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs/_build/html
-          exclude_assets: '.buildinfo,_sources/*,_examples/*.ipynb'
-          destination_dir: ./stable
-          keep_files: false
-          full_commit_message: Update stable documentation
+          ref: gh-pages
+          path: .gh-pages
+
+      - name: Update stable documentation
+        if: ${{ github.event_name == 'release' && github.event.release.prerelease == false }}
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cd .gh-pages
+          if [ "$DOC_VERSION" != "$RELEASE_TAG" ] || [ ! -d "$DOC_VERSION" ]; then
+            echo "Published documentation does not match release tag $RELEASE_TAG" >&2
+            exit 1
+          fi
+          if [ -e stable ] && [ ! -L stable ]; then
+            echo "The stable documentation path is not a symlink" >&2
+            exit 1
+          fi
+          ln -sfn "$DOC_VERSION" stable
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stable
+          if ! git diff --cached --quiet; then
+            git commit -m "Update stable documentation to $DOC_VERSION"
+            git push origin HEAD:refs/heads/gh-pages
+          fi
