@@ -49,7 +49,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://raw.githubusercontent.com/Deltares/hydromt_sfincs/gh-pages/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '2.0.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '2.1.0';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -62,7 +62,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="2.0.0.dev0" />
+  <meta name="docsearch:version" content="2.1.0.dev0" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -460,13 +460,18 @@ automated release-branch workflows from HydroMT core.</p>
 <code class="docutils literal notranslate"><span class="pre">hydromt_sfincs/__init__.py</span></code>. Release tags start with <code class="docutils literal notranslate"><span class="pre">v</span></code>. For example,
 the release branch and tags for version <code class="docutils literal notranslate"><span class="pre">2.0.0</span></code> are
 <code class="docutils literal notranslate"><span class="pre">release/v2.0.0</span></code>, <code class="docutils literal notranslate"><span class="pre">v2.0.0-rc1</span></code>, and <code class="docutils literal notranslate"><span class="pre">v2.0.0</span></code>.</p>
+<p>For maintenance releases, reuse the branch for the release series, such as
+<code class="docutils literal notranslate"><span class="pre">release/v2.0</span></code> for 2.0.x. Select fixes from <code class="docutils literal notranslate"><span class="pre">main</span></code> rather than merging it
+wholesale when the branch intentionally excludes changes. Check whether each
+selected change depends on excluded functionality.</p>
 <section id="release-candidate">
 <h2>Release candidate<a class="headerlink" href="#release-candidate" title="Link to this heading">#</a></h2>
 <ol class="arabic">
 <li><p>Merge the changes intended for the release into <code class="docutils literal notranslate"><span class="pre">main</span></code> through the usual
-pull-request process. Merge <code class="docutils literal notranslate"><span class="pre">main</span></code> into the release branch
-(for example, <code class="docutils literal notranslate"><span class="pre">release/v2.0.0</span></code>) and run or check the CI tests there.
-Create the release branch from <code class="docutils literal notranslate"><span class="pre">main</span></code> if it does not exist yet.</p></li>
+pull-request process. Bring the intended changes onto the release branch
+and run or check the CI tests there. Create the release branch from <code class="docutils literal notranslate"><span class="pre">main</span></code>
+if it does not exist yet. For a maintenance branch that excludes changes,
+select fixes individually instead of merging <code class="docutils literal notranslate"><span class="pre">main</span></code> wholesale.</p></li>
 <li><p>Set <code class="docutils literal notranslate"><span class="pre">__version__</span></code> in <code class="docutils literal notranslate"><span class="pre">hydromt_sfincs/__init__.py</span></code> to the next candidate
 version, such as <code class="docutils literal notranslate"><span class="pre">2.0.0-rc4</span></code>. Update the top heading in
 <code class="docutils literal notranslate"><span class="pre">docs/changelog.rst</span></code> to match and ensure the candidate’s changes are
@@ -488,8 +493,8 @@ including a pre-release, also triggers the workflow to upload the package
 to PyPI. The documentation workflow also publishes the versioned candidate
 documentation, but does not change the <code class="docutils literal notranslate"><span class="pre">latest</span></code> or <code class="docutils literal notranslate"><span class="pre">stable</span></code> aliases.</p></li>
 <li><p>Test the candidate and make any required fixes on the release branch.
-Merge those fixes into <code class="docutils literal notranslate"><span class="pre">main</span></code> as well, or merge the release branch back
-into <code class="docutils literal notranslate"><span class="pre">main</span></code> after the final release.</p></li>
+Apply those fixes to <code class="docutils literal notranslate"><span class="pre">main</span></code> as well. If the release branch excludes
+changes present on <code class="docutils literal notranslate"><span class="pre">main</span></code>, do not merge it back wholesale.</p></li>
 </ol>
 </section>
 <section id="final-release">
@@ -512,9 +517,9 @@ on that commit:</p>
 <li><p>Create a GitHub release from the final tag and publish it as a regular
 release, not a pre-release. This triggers the package upload to PyPI.
 The documentation workflow publishes the versioned documentation and
-attempts to update the <code class="docutils literal notranslate"><span class="pre">stable</span></code> alias. It does not update the version
-switcher. After the documentation build succeeds, add the new version to
-the root <code class="docutils literal notranslate"><span class="pre">switcher.json</span></code> on the <code class="docutils literal notranslate"><span class="pre">gh-pages</span></code> branch. For example:</p>
+updates the <code class="docutils literal notranslate"><span class="pre">stable</span></code> symlink. It does not update the version switcher.
+After the documentation build succeeds, add the new version to the root
+<code class="docutils literal notranslate"><span class="pre">switcher.json</span></code> on the <code class="docutils literal notranslate"><span class="pre">gh-pages</span></code> branch. For example:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"v2.0.0"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"v2.0.0"</span><span class="p">,</span>
@@ -536,15 +541,14 @@ the root <code class="docutils literal notranslate"><span class="pre">switcher.j
 protection prevents a direct push, make the change through a pull request.
 Check the versioned documentation, the switcher, and the <code class="docutils literal notranslate"><span class="pre">stable</span></code> alias;
 a successful Actions run alone does not confirm that the alias points to
-the new release. The current deployment uses <code class="docutils literal notranslate"><span class="pre">destination_dir:</span> <span class="pre">stable</span></code>.
-When <code class="docutils literal notranslate"><span class="pre">stable</span></code> is a symlink on <code class="docutils literal notranslate"><span class="pre">gh-pages</span></code>, verify that the deployment
-has advanced its target rather than writing through the existing symlink.</p>
+the new release.</p>
 </li>
 <li><p>This repository does not have HydroMT core’s automated
 <a class="reference external" href="https://deltares.github.io/hydromt/latest/dev/core_dev/release.html">record-release workflow</a>.
-After the final release, create a pull request from the release branch back
-into <code class="docutils literal notranslate"><span class="pre">main</span></code> and merge it with a regular merge so the released version and
-any release-only fixes are preserved. Set <code class="docutils literal notranslate"><span class="pre">__version__</span></code> on <code class="docutils literal notranslate"><span class="pre">main</span></code> to
+After the final release, transfer release-only fixes and release bookkeeping
+to <code class="docutils literal notranslate"><span class="pre">main</span></code>. If the release branch intentionally excludes changes present
+on <code class="docutils literal notranslate"><span class="pre">main</span></code>, select the changes individually instead of merging the branch
+back, which could remove those changes. Set <code class="docutils literal notranslate"><span class="pre">__version__</span></code> on <code class="docutils literal notranslate"><span class="pre">main</span></code> to
 the next development version, using a <code class="docutils literal notranslate"><span class="pre">.dev0</span></code> suffix (for example,
 <code class="docutils literal notranslate"><span class="pre">2.1.0.dev0</span></code>). Add a fresh unreleased section to the changelog with
 <code class="docutils literal notranslate"><span class="pre">Added</span></code>, <code class="docutils literal notranslate"><span class="pre">Changed</span></code>, <code class="docutils literal notranslate"><span class="pre">Fixed</span></code>, <code class="docutils literal notranslate"><span class="pre">Deprecated</span></code>, and <code class="docutils literal notranslate"><span class="pre">Removed</span></code>
