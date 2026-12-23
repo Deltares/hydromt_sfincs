@@ -763,7 +763,8 @@ class SfincsGrid(GridComponent):
         filename: Union[str, Path],
         filename_topobathy: Union[str, Path],
         nrmax: int = 2000,
-    ) -> None:
+        structures=None,
+    ) -> int:
         """Write a COG raster mapping each pixel to a grid cell index.
 
         Thin wrapper around
@@ -781,12 +782,23 @@ class SfincsGrid(GridComponent):
         nrmax : int, optional
             Maximum number of cells per block, by default 2000
             These blocks are used to prevent memory issues while working with large datasets
+        structures : None, "model" or iterable of shapely lines, optional
+            Makes the index structure-aware (four bands), so that a flood map follows
+            the real structures instead of the ones snapped to the grid. ``"model"``
+            uses the thin dams and weirs of the model; or pass lines in the model
+            CRS. By default ``None``: the plain index.
+
+        Returns
+        -------
+        int
+            Number of pixels handed to another cell because of a structure.
         """
-        create_index_cog(
+        return create_index_cog(
             model=self.model,
             filename=filename,
             filename_topobathy=filename_topobathy,
             nrmax=nrmax,
+            structures=structures,
         )
 
     def get_indices_at_points(self, x, y):
