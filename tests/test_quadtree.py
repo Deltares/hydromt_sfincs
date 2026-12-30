@@ -146,6 +146,30 @@ def test_snapwave_quadtree_mask_active_uses_parent_mesh(quadtree_model_config):
     )
 
 
+@pytest.mark.parametrize("with_snapwave", [True, False])
+def test_cut_inactive_cells_masks(tmp_path, with_snapwave):
+    model = SfincsModel(root=tmp_path, mode="w")
+    grid = model.quadtree_grid
+    grid.create(x0=0, y0=0, nmax=2, mmax=2, dx=10, dy=10, rotation=0, epsg=32631)
+    grid.data["z"].values[:] = [-2, -1, 0, 1]
+    grid.data["mask"].values[:] = [1, 0, 2, 0]
+    if with_snapwave:
+        grid.data["snapwave_mask"].values[:] = [0, 1, 2, 0]
+    else:
+        del grid.data["snapwave_mask"]
+
+    grid.cut_inactive_cells()
+
+    np.testing.assert_array_equal(
+        grid.data["z"].values, [-2, -1, 0] if with_snapwave else [-2, 0]
+    )
+    np.testing.assert_array_equal(
+        grid.data["mask"].values, [1, 0, 2] if with_snapwave else [1, 2]
+    )
+    if with_snapwave:
+        np.testing.assert_array_equal(grid.data["snapwave_mask"].values, [0, 1, 2])
+
+
 def test_snapwave_quadtree_mask_active_after_cut(quadtree_model_config):
     from hydromt_sfincs.components.quadtree.quadtree_builder import cut_inactive_cells
 

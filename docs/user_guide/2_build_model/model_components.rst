@@ -201,6 +201,20 @@ The main mesh file stores the mesh, elevation, mask and quadtree-specific variab
 Additional gridded variables are read and written through their components and stored
 in separate UGRID NetCDF files.
 
+The SFINCS mask (``mask``) and the optional SnapWave mask (``snapwave_mask``)
+define the flow and wave domains independently on the same mesh. In each mask,
+zero means inactive and positive values mark active or boundary cells.
+
+Define both masks before calling ``model.quadtree_grid.cut_inactive_cells()``
+if you need waves outside the flow domain. The method keeps cells with a positive
+value in either mask. For example, a cell with ``mask = 0`` and ``snapwave_mask = 1``
+stays on the mesh for waves alone. Without a SnapWave mask, only the SFINCS mask
+determines which cells remain.
+
+You can use bed elevation (``z``) to build a mask. The cut itself preserves the
+bed elevation of each retained cell and removes cells inactive in both masks
+even if they have a valid bed elevation.
+
 .. list-table::
    :widths: 35 65
    :header-rows: 1
